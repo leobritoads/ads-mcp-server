@@ -1,4 +1,5 @@
-import bizSdk from 'facebook-nodejs-business-sdk';
+// @ts-ignore
+const bizSdk = require('facebook-nodejs-business-sdk');
 import dotenv from 'dotenv';
 
 dotenv.config();
