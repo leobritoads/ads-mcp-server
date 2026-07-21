@@ -82,8 +82,22 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
             },
             {
                 name: "list_meta_campaigns",
-                description: "List active campaigns in the Meta Ads (Facebook/Instagram) account with basic metrics (spend, clicks, impressions).",
-                inputSchema: { type: "object", properties: { adAccountId: { type: "string", description: "Optional Meta Ad Account ID (act_xxx)" } }, required: [] }
+                description: "Get campaigns and insights from Meta Ads. Supports any date range, breakdowns and custom fields.",
+                inputSchema: { 
+                    type: "object", 
+                    properties: { 
+                        adAccountId: { type: "string", description: "Optional Meta Ad Account ID (act_xxx)" },
+                        date_preset: { type: "string", description: "E.g., 'today', 'yesterday', 'last_7d', 'last_30d', 'this_month', 'maximum'" },
+                        time_range: { 
+                            type: "object", 
+                            properties: { since: { type: "string", description: "YYYY-MM-DD" }, until: { type: "string", description: "YYYY-MM-DD" } },
+                            description: "Use instead of date_preset for custom dates."
+                        },
+                        breakdowns: { type: "array", items: { type: "string" }, description: "E.g., ['age', 'gender', 'publisher_platform']" },
+                        fields: { type: "array", items: { type: "string" }, description: "Custom insight fields to fetch." }
+                    }, 
+                    required: [] 
+                }
             },
             {
                 name: "mutate_meta_ads",
@@ -119,7 +133,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         } else if (name === "mutate_google_ads") {
             result = await mutateGoogleAds((args as any).serviceName, (args as any).operations, (args as any).customerId);
         } else if (name === "list_meta_campaigns") {
-            result = await listMetaCampaigns((args as any).adAccountId);
+            result = await listMetaCampaigns(args);
         } else if (name === "mutate_meta_ads") {
             result = await mutateMetaAds((args as any).objectType, (args as any).operation, (args as any).data, (args as any).adAccountId);
         } else {

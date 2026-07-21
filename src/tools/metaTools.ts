@@ -1,54 +1,67 @@
 import { getAdAccount, AdAccount, Campaign, AdSet, Ad } from '../metaAdsClient';
 
 /**
- * List campaigns and basic insights for a given Ad Account.
+ * List campaigns and insights for a given Ad Account.
  */
-export async function listMetaCampaigns(adAccountId?: string) {
+export async function listMetaCampaigns(options: any = {}) {
     try {
-        const account = getAdAccount(adAccountId);
+        const account = getAdAccount(options.adAccountId);
         
-        // Fetch campaigns with basic fields
-        const campaigns = await account.getCampaigns([
-            'id', 'name', 'status', 'objective'
-        ], { limit: 50 });
+        const fields = options.fields || [
+            'campaign_id',
+            'campaign_name',
+            'spend',
+            'impressions',
+            'clicks',
+            'cpc',
+            'cpm',
+            'ctr',
+            'actions',
+            'action_values',
+            'cost_per_action_type'
+        ];
 
-        const formatted = [];
-        
-        for (const campaign of campaigns) {
-            // Get insights for the last 30 days as a quick overview
-            const insights = await campaign.getInsights(['impressions', 'clicks', 'spend', 'actions', 'action_values'], { date_preset: 'last_30d' });
-            
-            let spend = 0;
-            let clicks = 0;
-            let impressions = 0;
-            let conversions = 0;
+        const params: any = {
+            level: 'campaign',
+            limit: 100
+        };
 
-            if (insights && insights.length > 0) {
-                const data = insights[0];
-                spend = parseFloat(data.spend) || 0;
-                clicks = parseInt(data.clicks, 10) || 0;
-                impressions = parseInt(data.impressions, 10) || 0;
-                
-                // Meta returns actions as an array of objects
-                const purchaseAction = data.actions?.find((a: any) => a.action_type === 'purchase');
-                if (purchaseAction) conversions = parseInt(purchaseAction.value, 10);
-            }
-
-            formatted.push({
-                id: campaign.id,
-                name: campaign.name,
-                status: campaign.status,
-                objective: campaign.objective,
-                spend: spend.toFixed(2),
-                clicks,
-                impressions,
-                purchases_last_30d: conversions
-            });
+        if (options.date_preset) {
+            params.date_preset = options.date_preset;
+        } else if (options.time_range) {
+            params.time_range = options.time_range; // {since: 'YYYY-MM-DD', until: 'YYYY-MM-DD'}
+        } else {
+            params.date_preset = 'last_30d'; // Default
         }
 
-        return formatted;
+        if (options.breakdowns && options.breakdowns.length > 0) {
+            params.breakdowns = options.breakdowns;
+        }
+
+        const insights = await account.getInsights(fields, params);
+        
+        return insights.map((data: any) => {
+            // Helper parsing for purchases
+            let purchases = 0;
+            let purchase_value = 0;
+            
+            if (data.actions) {
+                const purchaseAction = data.actions.find((a: any) => a.action_type === 'purchase');
+                if (purchaseAction) purchases = parseInt(purchaseAction.value, 10);
+            }
+            if (data.action_values) {
+                const purchaseValue = data.action_values.find((a: any) => a.action_type === 'purchase');
+                if (purchaseValue) purchase_value = parseFloat(purchaseValue.value);
+            }
+
+            return {
+                ...data, // includes everything returned by Meta
+                purchases,
+                purchase_value
+            };
+        });
     } catch (error: any) {
-        throw new Error(`Failed to list Meta campaigns: ${error.message}`);
+        throw new Error(`Failed to get Meta insights: ${error.message}`);
     }
 }
 
