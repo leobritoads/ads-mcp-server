@@ -1,5 +1,5 @@
 {
-  "name": "google-ads-mcp",
+  "name": "ads-mcp-server",
   "version": "1.0.0",
   "description": "Google Ads MCP Server",
   "main": "build/index.js",
@@ -11,6 +11,7 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.0.0",
     "dotenv": "^16.4.5",
+    "facebook-nodejs-business-sdk": "^24.0.1",
     "google-ads-api": "^24.1.0"
   },
   "devDependencies": {

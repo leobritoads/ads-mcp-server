@@ -3,12 +3,13 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { listCampaigns, pauseCampaign } from "./tools/campaignTools.js";
 import { queryGoogleAds, mutateGoogleAds, addKeyword } from "./tools/advancedTools.js";
+import { listMetaCampaigns, mutateMetaAds } from "./tools/metaTools.js";
 import dotenv from 'dotenv';
 
 dotenv.config();
 
 const server = new Server({
-    name: "google-ads-mcp",
+    name: "ads-mcp-server",
     version: "1.0.0",
 }, {
     capabilities: {
@@ -78,6 +79,25 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
                     },
                     required: ["serviceName", "operations"]
                 }
+            },
+            {
+                name: "list_meta_campaigns",
+                description: "List active campaigns in the Meta Ads (Facebook/Instagram) account with basic metrics (spend, clicks, impressions).",
+                inputSchema: { type: "object", properties: { adAccountId: { type: "string", description: "Optional Meta Ad Account ID (act_xxx)" } }, required: [] }
+            },
+            {
+                name: "mutate_meta_ads",
+                description: "Generic mutate tool for Meta Ads. Can create, update or delete campaigns, adsets, and ads.",
+                inputSchema: {
+                    type: "object",
+                    properties: {
+                        objectType: { type: "string", enum: ["campaign", "adset", "ad"] },
+                        operation: { type: "string", enum: ["create", "update", "delete"] },
+                        data: { type: "object", description: "The payload data for the operation. If updating/deleting, must include 'id'." },
+                        adAccountId: { type: "string", description: "Optional Meta Ad Account ID (act_xxx)" }
+                    },
+                    required: ["objectType", "operation", "data"]
+                }
             }
         ]
     };
@@ -98,6 +118,10 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
             result = await addKeyword((args as any).adGroupId, (args as any).keywordText, (args as any).matchType, (args as any).customerId);
         } else if (name === "mutate_google_ads") {
             result = await mutateGoogleAds((args as any).serviceName, (args as any).operations, (args as any).customerId);
+        } else if (name === "list_meta_campaigns") {
+            result = await listMetaCampaigns((args as any).adAccountId);
+        } else if (name === "mutate_meta_ads") {
+            result = await mutateMetaAds((args as any).objectType, (args as any).operation, (args as any).data, (args as any).adAccountId);
         } else {
             throw new Error(`Tool not found: ${name}`);
         }
