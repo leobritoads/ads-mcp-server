@@ -26,6 +26,8 @@ As dependências desta API ficam em `apps/api/package.json`, separadas das depen
 
 ## Implantação planejada
 
-`deploy/compose.yaml` vincula a API somente à interface local da VPS. A máquina identificada na Hostinger usa Ubuntu 24.04 com Coolify. O Coolify está acessível, mas sua integração GitHub ainda não lista este repositório privado. Antes de implantar, conceda acesso desse repositório à integração e crie um banco dedicado. Use `apps/api/Dockerfile` como origem; execute a migração após disponibilizar o banco e antes de iniciar a API. A implantação pública exige autenticação por usuário e proxy HTTPS. Não publique a porta 3000 diretamente na internet.
+`deploy/compose.yaml` vincula a API somente à interface local da VPS. A máquina identificada na Hostinger usa Ubuntu 24.04 com Coolify. O projeto `Ads Manager` já tem o PostgreSQL privado `ads-manager-postgres` e a integração GitHub reconhece `leobritoads/ads-mcp-server`. Use `apps/api/Dockerfile` como origem; configure `DATABASE_URL` no ambiente da aplicação sem expor a senha, execute a migração e só então inicie a API. A implantação pública exige autenticação por usuário e proxy HTTPS. Não publique a porta 3000 diretamente na internet.
+
+O banco tem volume persistente e backup diário local com retenção de sete cópias. A primeira cópia foi concluída com sucesso em 20/10/2026. Ainda é necessário configurar uma cópia fora da VPS e testar uma restauração antes de depender do backup em produção.
 
 O servidor MCP atual continua com `npm run build` e `npm start`.

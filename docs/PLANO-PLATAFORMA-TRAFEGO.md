@@ -10,13 +10,13 @@ As dependências da API foram separadas das do MCP. A auditoria da instalação 
 
 - O repositório é um servidor MCP em TypeScript, conectado por stdio, com sete ferramentas. Ainda não é uma aplicação web.
 - Já existem consultas e operações de escrita para Google Ads e Meta Ads, seleção de conta por chamada e suporte à MCC do Google.
-- Não foram encontrados cadastro de clientes, autenticação de usuários, banco de dados, painel web, sincronização agendada ou trilha de aprovação.
+- No repositório inicial não havia cadastro de clientes, autenticação de usuários, banco de dados, painel web, sincronização agendada ou trilha de aprovação. O cadastro interno e a migração foram adicionados depois; o restante permanece pendente.
 - Credenciais são lidas do ambiente; Meta inicializa um cliente global. Para conexões independentes, será necessário isolar credenciais por conexão e evitar estado global compartilhado.
 - As operações genéricas de escrita recebem payloads amplos. Precisam de validação de entrada, autorização sobre a conta e registro de execução antes de serem usadas pelo painel e pela IA.
 - Google limita a listagem atual a 50 campanhas, sem período explícito; Meta solicita insights com limite 100, sem iteração explícita de páginas. A sincronização deverá percorrer resultados completos e registrar período, moeda e fuso.
 - A compilação foi verificada com `tsc --noEmit`, sem erros. Isso não confirma autenticação nem funcionamento das APIs externas.
 - Hostinger: conexão com a API validada em 20/10/2026. A VPS `srv2078011.hstgr.cloud` (ID 2078011) está ativa no plano KVM 1, com 1 CPU, 4 GB de RAM e 51.200 MB de disco. O sistema informado é Ubuntu 24.04 com Coolify. A API não mostrou backups disponíveis. A listagem de projetos pelo Docker Manager da Hostinger respondeu que o sistema instalado não é compatível; isso não informa o estado dos projetos no Coolify. Acesso SSH, domínio e serviços internos ainda não foram verificados.
-- Coolify: conexão validada. Há um projeto existente, com uma aplicação `erp-iluminacao` em estado `exited:unhealthy` e um banco PostgreSQL próprio em estado `running:healthy`. A integração GitHub do Coolify lista somente `leobritoads/erp-iluminacao`; será necessário conceder acesso a `leobritoads/ads-mcp-server` antes de implantar esta aplicação. O banco do ERP não será reutilizado.
+- Coolify: conexão validada. A integração GitHub já lista `leobritoads/ads-mcp-server`. O projeto separado `Ads Manager` contém o PostgreSQL privado `ads-manager-postgres` (UUID `c71zplmi2e4eo4bxjaw1guai`, banco e usuário `ads_manager`), verificado como `running:healthy` em 20/10/2026. Há volume persistente e backup diário local com retenção de sete cópias; a primeira execução terminou com sucesso. O projeto `erp-iluminacao` e seu banco permanecem separados. A aplicação Ads Manager ainda não foi implantada nem conectada ao banco.
 
 ## Experiência pretendida
 
@@ -53,7 +53,7 @@ Métricas devem guardar origem, moeda, fuso, data de extração e contexto de at
 
 ### 0 — Conexões e infraestrutura
 
-Conexão Hostinger e inventário básico da VPS concluídos. Próximo: verificar acesso ao Coolify/SSH, serviços existentes, uso de recursos e destino de backups. Verificar separadamente acesso à API Hostinger e acesso de administração da máquina. Fazer consultas mínimas de leitura nas plataformas de anúncios e validar versões/permissões. Conclusão: inventário operacional e diagnóstico de cada conexão, sem publicar campanhas.
+Conexão Hostinger, inventário básico da VPS e acesso ao Coolify concluídos. Banco privado dedicado e primeiro backup local criados. Próximo: verificar acesso SSH, uso de recursos e destino para cópia externa, depois testar restauração. Fazer consultas mínimas de leitura nas plataformas de anúncios e validar versões/permissões. Conclusão: inventário operacional e diagnóstico de cada conexão, sem publicar campanhas.
 
 ### 1 — Base de gestão
 
@@ -81,7 +81,8 @@ Entregar primeiro cadastro de clientes, sincronização, dashboard e análise po
 
 ## Pendências para refinar o plano
 
-- Acesso SSH, uso real de recursos, repositório de anúncios na integração GitHub do Coolify e domínio/subdomínio destinado à plataforma.
+- Acesso SSH, uso real de recursos e domínio/subdomínio destinado à plataforma.
+- Cópia do banco fora da VPS e teste de restauração.
 - Número de clientes, contas e usuários; frequência desejada de atualização.
 - Uso somente interno ou acesso de clientes; necessidade de múltiplas agências no futuro.
 - Situação das permissões de produção, ativos e contas nas duas plataformas.
