@@ -17,6 +17,7 @@ Configure `DATABASE_URL` para um banco PostgreSQL **dedicado** à aplicação e 
 Rotas iniciais:
 
 - `GET /health`: verificação do processo, sem autenticação.
+- `GET /ready`: verificação da conexão com o PostgreSQL, sem autenticação; retorna 503 quando o banco não está acessível.
 - `GET /clients` e `POST /clients`: listar ou cadastrar clientes.
 - `GET /clients/:id/accounts` e `POST /clients/:id/accounts`: listar ou vincular IDs de contas Google Ads/Meta Ads ao cliente.
 
@@ -24,9 +25,11 @@ As rotas de cadastro exigem `Authorization: Bearer <APP_API_KEY>`. Elas registra
 
 As dependências desta API ficam em `apps/api/package.json`, separadas das dependências do servidor MCP. A instalação inicial deste pacote passou na auditoria do npm sem alertas; o pacote MCP antigo possui alertas próprios e deverá ser atualizado antes de qualquer exposição pública.
 
-## Implantação planejada
+## Implantação interna no Coolify
 
-`deploy/compose.yaml` vincula a API somente à interface local da VPS. A máquina identificada na Hostinger usa Ubuntu 24.04 com Coolify. O projeto `Ads Manager` já tem o PostgreSQL privado `ads-manager-postgres` e a integração GitHub reconhece `leobritoads/ads-mcp-server`. Use `apps/api/Dockerfile` como origem; configure `DATABASE_URL` no ambiente da aplicação sem expor a senha, execute a migração e só então inicie a API. A implantação pública exige autenticação por usuário e proxy HTTPS. Não publique a porta 3000 diretamente na internet.
+A aplicação `ads-manager-api-preview` (UUID `gfk18hsdsyceyidu6qqjwzv6`) foi implantada no projeto `Ads Manager` em 20/10/2026, a partir da branch `codex/traffic-manager-foundation` do repositório privado. Usa `apps/api/Dockerfile`, porta interna 3000, `DATABASE_URL` do PostgreSQL dedicado e `APP_API_KEY` gerada como segredo no Coolify. O contêiner aplica a migração antes de iniciar o servidor e o Coolify consulta `GET /ready`. O deploy do commit `7cdac26` terminou `finished` e a aplicação foi verificada como `running:healthy`. Não há domínio nem mapeamento público de porta.
+
+O deploy automático está desligado para esta versão interna; após novos commits, faça um deploy manual e verifique o estado e os logs no Coolify. `deploy/compose.yaml` permanece como alternativa local, não como configuração ativa do Coolify. A implantação pública exige autenticação por usuário e proxy HTTPS. Não publique a porta 3000 diretamente na internet.
 
 O banco tem volume persistente e backup diário local com retenção de sete cópias. A primeira cópia foi concluída com sucesso em 20/10/2026. Ainda é necessário configurar uma cópia fora da VPS e testar uma restauração antes de depender do backup em produção.
 

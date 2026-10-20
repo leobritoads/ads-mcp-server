@@ -16,7 +16,7 @@ As dependências da API foram separadas das do MCP. A auditoria da instalação 
 - Google limita a listagem atual a 50 campanhas, sem período explícito; Meta solicita insights com limite 100, sem iteração explícita de páginas. A sincronização deverá percorrer resultados completos e registrar período, moeda e fuso.
 - A compilação foi verificada com `tsc --noEmit`, sem erros. Isso não confirma autenticação nem funcionamento das APIs externas.
 - Hostinger: conexão com a API validada em 20/10/2026. A VPS `srv2078011.hstgr.cloud` (ID 2078011) está ativa no plano KVM 1, com 1 CPU, 4 GB de RAM e 51.200 MB de disco. O sistema informado é Ubuntu 24.04 com Coolify. A API não mostrou backups disponíveis. A listagem de projetos pelo Docker Manager da Hostinger respondeu que o sistema instalado não é compatível; isso não informa o estado dos projetos no Coolify. Acesso SSH, domínio e serviços internos ainda não foram verificados.
-- Coolify: conexão validada. A integração GitHub já lista `leobritoads/ads-mcp-server`. O projeto separado `Ads Manager` contém o PostgreSQL privado `ads-manager-postgres` (UUID `c71zplmi2e4eo4bxjaw1guai`, banco e usuário `ads_manager`), verificado como `running:healthy` em 20/10/2026. Há volume persistente e backup diário local com retenção de sete cópias; a primeira execução terminou com sucesso. O projeto `erp-iluminacao` e seu banco permanecem separados. A aplicação Ads Manager ainda não foi implantada nem conectada ao banco.
+- Coolify: conexão validada. A integração GitHub lista `leobritoads/ads-mcp-server`. O projeto separado `Ads Manager` contém o PostgreSQL privado `ads-manager-postgres` (UUID `c71zplmi2e4eo4bxjaw1guai`, banco e usuário `ads_manager`), verificado como `running:healthy` em 20/10/2026. Há volume persistente e backup diário local com retenção de sete cópias; a primeira execução terminou com sucesso. A API interna `ads-manager-api-preview` (UUID `gfk18hsdsyceyidu6qqjwzv6`) está ligada ao banco dedicado, sem domínio público. O deploy do commit `7cdac26` terminou com sucesso, a migração inicial foi aplicada e a aplicação foi verificada como `running:healthy`. O projeto `erp-iluminacao` e seu banco permanecem separados.
 
 ## Experiência pretendida
 
@@ -53,7 +53,7 @@ Métricas devem guardar origem, moeda, fuso, data de extração e contexto de at
 
 ### 0 — Conexões e infraestrutura
 
-Conexão Hostinger, inventário básico da VPS e acesso ao Coolify concluídos. Banco privado dedicado e primeiro backup local criados. Próximo: verificar acesso SSH, uso de recursos e destino para cópia externa, depois testar restauração. Fazer consultas mínimas de leitura nas plataformas de anúncios e validar versões/permissões. Conclusão: inventário operacional e diagnóstico de cada conexão, sem publicar campanhas.
+Conexão Hostinger, inventário básico da VPS e acesso ao Coolify concluídos. Banco privado dedicado, primeiro backup local e API interna implantada. Próximo: verificar uso de recursos e destino para cópia externa, depois testar restauração. Implementar autenticação por usuário antes de expor a API, então fazer consultas mínimas de leitura nas plataformas de anúncios e validar versões/permissões. Conclusão: inventário operacional e diagnóstico de cada conexão, sem publicar campanhas.
 
 ### 1 — Base de gestão
 
