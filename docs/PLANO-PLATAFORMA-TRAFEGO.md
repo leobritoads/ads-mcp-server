@@ -2,7 +2,7 @@
 
 Plano inicial de 20/10/2026. Escopo proposto: ferramenta interna da agência, com vários clientes e contas Google Ads e Meta Ads. Portal de clientes e comercialização como SaaS ficam para uma etapa posterior.
 
-Implementação inicial: `apps/api/` contém a base isolada da API e `deploy/compose.yaml` prepara a execução em contêiner na VPS. Ainda é apenas um endpoint de verificação; o plano abaixo descreve trabalho futuro.
+Implementação inicial: `apps/api/` contém a base isolada da API, a migração PostgreSQL e rotas internas de cadastro de clientes e vínculo de IDs de contas; `deploy/compose.yaml` prepara a execução em contêiner. Autenticação individual, painel e sincronização continuam pendentes.
 
 ## Diagnóstico verificado
 
@@ -14,6 +14,7 @@ Implementação inicial: `apps/api/` contém a base isolada da API e `deploy/com
 - Google limita a listagem atual a 50 campanhas, sem período explícito; Meta solicita insights com limite 100, sem iteração explícita de páginas. A sincronização deverá percorrer resultados completos e registrar período, moeda e fuso.
 - A compilação foi verificada com `tsc --noEmit`, sem erros. Isso não confirma autenticação nem funcionamento das APIs externas.
 - Hostinger: conexão com a API validada em 20/10/2026. A VPS `srv2078011.hstgr.cloud` (ID 2078011) está ativa no plano KVM 1, com 1 CPU, 4 GB de RAM e 51.200 MB de disco. O sistema informado é Ubuntu 24.04 com Coolify. A API não mostrou backups disponíveis. A listagem de projetos pelo Docker Manager da Hostinger respondeu que o sistema instalado não é compatível; isso não informa o estado dos projetos no Coolify. Acesso SSH, domínio e serviços internos ainda não foram verificados.
+- Coolify: conexão validada. Há um projeto existente, com uma aplicação `erp-iluminacao` em estado `exited:unhealthy` e um banco PostgreSQL próprio em estado `running:healthy`. A integração GitHub do Coolify lista somente `leobritoads/erp-iluminacao`; será necessário conceder acesso a `leobritoads/ads-mcp-server` antes de implantar esta aplicação. O banco do ERP não será reutilizado.
 
 ## Experiência pretendida
 
@@ -78,7 +79,7 @@ Entregar primeiro cadastro de clientes, sincronização, dashboard e análise po
 
 ## Pendências para refinar o plano
 
-- Acesso ao Coolify/SSH, serviços em execução, uso real de recursos e domínio/subdomínio destinado à plataforma.
+- Acesso SSH, uso real de recursos, repositório de anúncios na integração GitHub do Coolify e domínio/subdomínio destinado à plataforma.
 - Número de clientes, contas e usuários; frequência desejada de atualização.
 - Uso somente interno ou acesso de clientes; necessidade de múltiplas agências no futuro.
 - Situação das permissões de produção, ativos e contas nas duas plataformas.

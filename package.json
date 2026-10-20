@@ -6,6 +6,8 @@
   "scripts": {
     "build": "tsc",
     "build:app": "tsc -p apps/api/tsconfig.json",
+    "migrate:app": "node apps/api/build/migrate.js",
+    "test:app": "npm run build:app && node --test apps/api/test/smoke.mjs",
     "start": "node build/index.js",
     "dev": "ts-node src/index.ts",
     "start:app": "node apps/api/build/server.js"
@@ -14,10 +16,12 @@
     "@modelcontextprotocol/sdk": "^1.0.0",
     "dotenv": "^16.4.5",
     "facebook-nodejs-business-sdk": "^24.0.1",
-    "google-ads-api": "^24.1.0"
+    "google-ads-api": "^24.1.0",
+    "pg": "^8.23.1"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",
+    "@types/pg": "^8.23.1",
     "ts-node": "^10.9.2",
     "typescript": "^5.0.0"
   }
