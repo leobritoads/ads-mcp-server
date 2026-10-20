@@ -8,6 +8,7 @@ RUN npm run build && npm prune --omit=dev
 
 FROM node:20-alpine
 ENV NODE_ENV=production APP_HOST=0.0.0.0 APP_PORT=3000
+RUN apk add --no-cache curl
 WORKDIR /app
 COPY --from=build /app/build ./build
 COPY apps/api/migrations ./migrations
