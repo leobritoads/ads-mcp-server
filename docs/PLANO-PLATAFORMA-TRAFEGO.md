@@ -53,7 +53,7 @@ Métricas devem guardar origem, moeda, fuso, data de extração e contexto de at
 
 ### 0 — Conexões e infraestrutura
 
-Conexão Hostinger, inventário básico da VPS e acesso ao Coolify concluídos. Banco privado dedicado, primeiro backup local e API interna com autenticação básica implantada. Próximo: provisionar o primeiro administrador, verificar uso de recursos e destino para cópia externa, depois testar restauração. Antes de expor a API, concluir recuperação de acesso, limites de requisições e HTTPS. Fazer consultas mínimas de leitura nas plataformas de anúncios e validar versões/permissões. Conclusão: inventário operacional e diagnóstico de cada conexão, sem publicar campanhas.
+Conexão Hostinger, inventário básico da VPS e acesso ao Coolify concluídos. Banco privado dedicado, primeiro backup local e API interna com autenticação básica implantada. Primeiro administrador criado; variáveis temporárias removidas após o bootstrap. Próximo: verificar uso de recursos e destino para cópia externa, depois testar restauração. Antes de expor a API, concluir recuperação de acesso, limites de requisições e HTTPS. Fazer consultas mínimas de leitura nas plataformas de anúncios e validar versões/permissões. Conclusão: inventário operacional e diagnóstico de cada conexão, sem publicar campanhas.
 
 ### 1 — Base de gestão
 
