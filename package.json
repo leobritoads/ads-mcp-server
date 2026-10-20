@@ -5,8 +5,10 @@
   "main": "build/index.js",
   "scripts": {
     "build": "tsc",
+    "build:app": "tsc -p apps/api/tsconfig.json",
     "start": "node build/index.js",
-    "dev": "ts-node src/index.ts"
+    "dev": "ts-node src/index.ts",
+    "start:app": "node apps/api/build/server.js"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.0.0",
