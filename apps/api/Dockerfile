@@ -12,6 +12,7 @@ RUN apk add --no-cache curl
 WORKDIR /app
 COPY --from=build /app/build ./build
 COPY apps/api/migrations ./migrations
+COPY apps/api/public ./public
 COPY --from=build /app/node_modules ./node_modules
 USER node
 EXPOSE 3000

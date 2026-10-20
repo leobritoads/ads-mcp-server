@@ -2,23 +2,28 @@ import { createServer, IncomingMessage, ServerResponse } from 'node:http';
 import { timingSafeEqual, randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
 import { hashPassword, hashToken, newSessionToken, verifyPassword } from './auth';
+import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
 
 const host = process.env.APP_HOST || '127.0.0.1';
 const port = Number(process.env.APP_PORT || '3000');
 const apiKey = process.env.APP_API_KEY;
 const databaseUrl = process.env.DATABASE_URL;
+const publicOrigin = process.env.APP_PUBLIC_ORIGIN;
 
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('APP_PORT inválida');
 if (!apiKey || Buffer.byteLength(apiKey) < 32) throw new Error('APP_API_KEY precisa ter pelo menos 32 bytes');
 if (!databaseUrl) throw new Error('DATABASE_URL é obrigatório');
+if (publicOrigin && (!/^https?:\/\//.test(publicOrigin) || new URL(publicOrigin).origin !== publicOrigin)) throw new Error('APP_PUBLIC_ORIGIN inválida');
 
 const pool = new Pool({ connectionString: databaseUrl, max: 5, connectionTimeoutMillis: 5000 });
 
-function send(response: ServerResponse, status: number, data: unknown) {
+function send(response: ServerResponse, status: number, data: unknown, headers: Record<string, string> = {}) {
   response.writeHead(status, {
     'content-type': 'application/json; charset=utf-8',
     'cache-control': 'no-store',
-    'x-content-type-options': 'nosniff'
+    'x-content-type-options': 'nosniff',
+    ...headers
   });
   response.end(JSON.stringify(data));
 }
@@ -30,11 +35,30 @@ function internalAuthorized(request: IncomingMessage): boolean {
   return suppliedBytes.length === expectedBytes.length && timingSafeEqual(suppliedBytes, expectedBytes);
 }
 
-type Actor = { id: string | null; role: 'admin' | 'member'; sessionId: string | null };
+type Actor = { id: string | null; role: 'admin' | 'member'; sessionId: string | null; method: 'internal' | 'bearer' | 'cookie' };
+
+function cookieToken(request: IncomingMessage): string | null {
+  const value = request.headers.cookie?.split(';').map(part => part.trim()).find(part => part.startsWith('tm_session='))?.slice(11);
+  return value && /^[A-Za-z0-9_-]{43}$/.test(value) ? value : null;
+}
+
+function sameOrigin(request: IncomingMessage): boolean {
+  const origin = request.headers.origin;
+  if (!origin) return false;
+  try {
+    if (publicOrigin) return origin === publicOrigin;
+    return new URL(origin).host === request.headers.host;
+  } catch { return false; }
+}
+
+function sessionCookie(token: string, maxAge: number): string {
+  return `tm_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}${publicOrigin?.startsWith('https://') ? '; Secure' : ''}`;
+}
 
 async function actorFor(request: IncomingMessage): Promise<Actor | null> {
-  if (internalAuthorized(request)) return { id: null, role: 'admin', sessionId: null };
-  const token = request.headers.authorization?.match(/^Bearer ([A-Za-z0-9_-]{43})$/i)?.[1];
+  if (internalAuthorized(request)) return { id: null, role: 'admin', sessionId: null, method: 'internal' };
+  const bearer = request.headers.authorization?.match(/^Bearer ([A-Za-z0-9_-]{43})$/i)?.[1];
+  const token = bearer || cookieToken(request);
   if (!token) return null;
   const result = await pool.query(
     `SELECT s.id AS session_id, u.id, u.role FROM user_sessions s
@@ -43,7 +67,7 @@ async function actorFor(request: IncomingMessage): Promise<Actor | null> {
     [hashToken(token)]
   );
   if (!result.rows[0]) return null;
-  return { id: result.rows[0].id, role: result.rows[0].role, sessionId: result.rows[0].session_id };
+  return { id: result.rows[0].id, role: result.rows[0].role, sessionId: result.rows[0].session_id, method: bearer ? 'bearer' : 'cookie' };
 }
 
 async function canAccessClient(actor: Actor, clientId: string): Promise<boolean> {
@@ -80,6 +104,22 @@ function validName(value: unknown): value is string {
 const server = createServer(async (request, response) => {
   const path = new URL(request.url || '/', 'http://localhost').pathname;
 
+  const asset = path === '/' ? ['index.html', 'text/html; charset=utf-8'] :
+    path === '/app.js' ? ['app.js', 'text/javascript; charset=utf-8'] :
+    path === '/styles.css' ? ['styles.css', 'text/css; charset=utf-8'] : null;
+  if (request.method === 'GET' && asset) {
+    try {
+      const body = await readFile(resolve(__dirname, '../public', asset[0]));
+      response.writeHead(200, {
+        'content-type': asset[1], 'cache-control': 'no-store', 'x-content-type-options': 'nosniff',
+        'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY',
+        'content-security-policy': "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+      });
+      response.end(body);
+    } catch { send(response, 500, { error: 'asset_unavailable' }); }
+    return;
+  }
+
   if (request.method === 'GET' && path === '/health') {
     send(response, 200, { status: 'ok', service: 'traffic-manager-api' });
     return;
@@ -94,7 +134,9 @@ const server = createServer(async (request, response) => {
     return;
   }
   try {
-    if (request.method === 'POST' && path === '/auth/login') {
+    if (request.method === 'POST' && (path === '/auth/login' || path === '/auth/browser-login')) {
+      const browserLogin = path === '/auth/browser-login';
+      if (browserLogin && !sameOrigin(request)) { send(response, 403, { error: 'invalid_origin' }); return; }
       const body = await readJson(request);
       const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
       const password = typeof body.password === 'string' ? body.password : '';
@@ -127,7 +169,10 @@ const server = createServer(async (request, response) => {
          VALUES ($1, $2, $3, now() + interval '7 days') RETURNING expires_at`,
         [randomUUID(), user.id, hashToken(token)]
       );
-      send(response, 200, { token, expires_at: session.rows[0].expires_at, user: { id: user.id, name: user.name, email: user.email, role: user.role } });
+      send(response, 200, {
+        ...(browserLogin ? {} : { token }), expires_at: session.rows[0].expires_at,
+        user: { id: user.id, name: user.name, email: user.email, role: user.role }
+      }, browserLogin ? { 'set-cookie': sessionCookie(token, 604800) } : {});
       return;
     }
 
@@ -135,6 +180,9 @@ const server = createServer(async (request, response) => {
     if (!actor) {
       send(response, 401, { error: 'unauthorized' });
       return;
+    }
+    if (actor.method === 'cookie' && !['GET', 'HEAD'].includes(request.method || '') && !sameOrigin(request)) {
+      send(response, 403, { error: 'invalid_origin' }); return;
     }
     if (request.method === 'GET' && path === '/auth/me') {
       if (!actor.id) { send(response, 403, { error: 'user_session_required' }); return; }
@@ -145,8 +193,13 @@ const server = createServer(async (request, response) => {
     if (request.method === 'POST' && path === '/auth/logout') {
       if (!actor.sessionId) { send(response, 403, { error: 'user_session_required' }); return; }
       await pool.query('UPDATE user_sessions SET revoked_at = now() WHERE id = $1', [actor.sessionId]);
-      send(response, 200, { status: 'logged_out' });
+      send(response, 200, { status: 'logged_out' }, { 'set-cookie': sessionCookie('', 0) });
       return;
+    }
+    if (request.method === 'GET' && path === '/users') {
+      if (actor.role !== 'admin') { send(response, 403, { error: 'forbidden' }); return; }
+      const result = await pool.query('SELECT id, name, email, role, status, created_at FROM app_users ORDER BY name LIMIT 500');
+      send(response, 200, { users: result.rows }); return;
     }
     if (request.method === 'POST' && path === '/users') {
       if (actor.role !== 'admin') { send(response, 403, { error: 'forbidden' }); return; }
@@ -162,6 +215,30 @@ const server = createServer(async (request, response) => {
         [randomUUID(), email, body.name.trim(), await hashPassword(body.password), body.role]
       );
       send(response, 201, { user: result.rows[0] }); return;
+    }
+    const clientMatch = path.match(/^\/clients\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);
+    if (clientMatch && request.method === 'PATCH') {
+      if (actor.role !== 'admin') { send(response, 403, { error: 'forbidden' }); return; }
+      const body = await readJson(request);
+      if ((body.name !== undefined && !validName(body.name)) || (body.status !== undefined && body.status !== 'active' && body.status !== 'archived') || (body.name === undefined && body.status === undefined)) {
+        send(response, 422, { error: 'invalid_client' }); return;
+      }
+      const result = await pool.query('UPDATE clients SET name = COALESCE($2, name), status = COALESCE($3, status) WHERE id = $1 RETURNING id, name, status, created_at',
+        [clientMatch[1], typeof body.name === 'string' ? body.name.trim() : null, body.status || null]);
+      if (!result.rows[0]) { send(response, 404, { error: 'client_not_found' }); return; }
+      send(response, 200, { client: result.rows[0] }); return;
+    }
+    if (clientMatch && request.method === 'GET') {
+      if (!await canAccessClient(actor, clientMatch[1])) { send(response, 403, { error: 'forbidden' }); return; }
+      const result = await pool.query('SELECT id, name, status, created_at FROM clients WHERE id = $1', [clientMatch[1]]);
+      if (!result.rows[0]) { send(response, 404, { error: 'client_not_found' }); return; }
+      send(response, 200, { client: result.rows[0] }); return;
+    }
+    const accessListMatch = path.match(/^\/clients\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/access$/i);
+    if (accessListMatch && request.method === 'GET') {
+      if (actor.role !== 'admin') { send(response, 403, { error: 'forbidden' }); return; }
+      const result = await pool.query('SELECT user_id FROM user_client_access WHERE client_id = $1', [accessListMatch[1]]);
+      send(response, 200, { user_ids: result.rows.map(row => row.user_id) }); return;
     }
     const accessMatch = path.match(/^\/clients\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/access\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);
     if (accessMatch && request.method === 'PUT') {
@@ -216,6 +293,13 @@ const server = createServer(async (request, response) => {
       );
       send(response, 201, { account: result.rows[0] });
       return;
+    }
+    const accountMatch = path.match(/^\/clients\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/accounts\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);
+    if (accountMatch && request.method === 'DELETE') {
+      if (actor.role !== 'admin') { send(response, 403, { error: 'forbidden' }); return; }
+      const result = await pool.query('DELETE FROM client_ad_accounts WHERE client_id = $1 AND id = $2 RETURNING id', [accountMatch[1], accountMatch[2]]);
+      if (!result.rows[0]) { send(response, 404, { error: 'account_not_found' }); return; }
+      send(response, 200, { status: 'removed' }); return;
     }
     send(response, 404, { error: 'not_found' });
   } catch (error) {

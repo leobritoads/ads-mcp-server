@@ -33,6 +33,14 @@ test('health is public and client routes require the API key', async () => {
     assert.equal(health.status, 200);
     assert.equal((await health.json()).status, 'ok');
 
+    const page = await fetch('http://127.0.0.1:' + port + '/');
+    assert.equal(page.status, 200);
+    assert.match(page.headers.get('content-security-policy'), /script-src 'self'/);
+    assert.match(await page.text(), /id="login-form"/);
+    const script = await fetch('http://127.0.0.1:' + port + '/app.js');
+    assert.equal(script.status, 200);
+    assert.match(await script.text(), /auth\/browser-login/);
+
     const readiness = await fetch('http://127.0.0.1:' + port + '/ready');
     assert.equal(readiness.status, 503);
     assert.equal((await readiness.json()).status, 'unavailable');
@@ -44,6 +52,12 @@ test('health is public and client routes require the API key', async () => {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: 'invalid', password: 'x' })
     });
     assert.equal(invalidLogin.status, 400);
+
+    const blockedBrowserLogin = await fetch('http://127.0.0.1:' + port + '/auth/browser-login', {
+      method: 'POST', headers: { 'content-type': 'application/json', origin: 'https://evil.example' },
+      body: JSON.stringify({ email: 'someone@example.com', password: 'password' })
+    });
+    assert.equal(blockedBrowserLogin.status, 403);
 
     const deniedAdmin = await fetch('http://127.0.0.1:' + port + '/auth/me', {
       headers: { authorization: 'Bearer ' + apiKey }

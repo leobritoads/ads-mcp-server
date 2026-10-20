@@ -2,7 +2,7 @@
 
 Plano inicial de 20/10/2026. Escopo proposto: ferramenta interna da agência, com vários clientes e contas Google Ads e Meta Ads. Portal de clientes e comercialização como SaaS ficam para uma etapa posterior.
 
-Implementação inicial: `apps/api/` contém a API isolada, migrações PostgreSQL, login com sessões revogáveis, permissões por cliente e rotas de cadastro de clientes e contas. `deploy/compose.yaml` prepara uma execução alternativa em contêiner. Painel e sincronização continuam pendentes.
+Implementação inicial: `apps/api/` contém a API isolada, migrações PostgreSQL, login com sessões revogáveis, permissões por cliente e a primeira interface para clientes, contas e equipe. `deploy/compose.yaml` prepara uma execução alternativa em contêiner. Sincronização e dashboards de métricas continuam pendentes.
 
 As dependências da API foram separadas das do MCP. A auditoria da instalação da API não apontou vulnerabilidades; a auditoria do pacote MCP antigo apontou 15 alertas (7 moderados, 7 altos e 1 crítico) em dependências atuais. Tratar a atualização desse pacote como trabalho separado antes de ampliar seu uso.
 
