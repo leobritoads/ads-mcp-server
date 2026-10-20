@@ -5,10 +5,11 @@ Esta pasta inicia a API da aplicação, separada do servidor MCP existente em `s
 ## Execução local
 
 ```bash
+cd apps/api
 npm ci
-npm run build:app
-npm run migrate:app
-npm run start:app
+npm run build
+npm run migrate
+npm start
 ```
 
 Configure `DATABASE_URL` para um banco PostgreSQL **dedicado** à aplicação e `APP_API_KEY` com pelo menos 32 bytes. A migração inicial cria as tabelas `clients` e `client_ad_accounts`. Por padrão, o serviço escuta em `127.0.0.1:3000`; `APP_HOST` e `APP_PORT` podem alterar esse endereço.
@@ -20,6 +21,8 @@ Rotas iniciais:
 - `GET /clients/:id/accounts` e `POST /clients/:id/accounts`: listar ou vincular IDs de contas Google Ads/Meta Ads ao cliente.
 
 As rotas de cadastro exigem `Authorization: Bearer <APP_API_KEY>`. Elas registram o vínculo, mas ainda não verificam acesso real à conta na plataforma. O banco usado pelo ERP existente no Coolify não deve ser compartilhado.
+
+As dependências desta API ficam em `apps/api/package.json`, separadas das dependências do servidor MCP. A instalação inicial deste pacote passou na auditoria do npm sem alertas; o pacote MCP antigo possui alertas próprios e deverá ser atualizado antes de qualquer exposição pública.
 
 ## Implantação planejada
 

@@ -7,7 +7,7 @@ import { resolve } from 'node:path';
 test('health is public and client routes require the API key', async () => {
   const port = 34000 + Math.floor(Math.random() * 1000);
   const apiKey = 'test-key-with-at-least-thirty-two-bytes';
-  const child = spawn(process.execPath, [resolve('apps/api/build/server.js')], {
+  const child = spawn(process.execPath, [resolve('build/server.js')], {
     env: {
       ...process.env,
       APP_HOST: '127.0.0.1',

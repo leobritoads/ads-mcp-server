@@ -4,6 +4,8 @@ Plano inicial de 20/10/2026. Escopo proposto: ferramenta interna da agência, co
 
 Implementação inicial: `apps/api/` contém a base isolada da API, a migração PostgreSQL e rotas internas de cadastro de clientes e vínculo de IDs de contas; `deploy/compose.yaml` prepara a execução em contêiner. Autenticação individual, painel e sincronização continuam pendentes.
 
+As dependências da API foram separadas das do MCP. A auditoria da instalação da API não apontou vulnerabilidades; a auditoria do pacote MCP antigo apontou 15 alertas (7 moderados, 7 altos e 1 crítico) em dependências atuais. Tratar a atualização desse pacote como trabalho separado antes de ampliar seu uso.
+
 ## Diagnóstico verificado
 
 - O repositório é um servidor MCP em TypeScript, conectado por stdio, com sete ferramentas. Ainda não é uma aplicação web.
