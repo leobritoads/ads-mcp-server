@@ -13,7 +13,7 @@ Implementação inicial: `apps/api/` contém a base isolada da API e `deploy/com
 - As operações genéricas de escrita recebem payloads amplos. Precisam de validação de entrada, autorização sobre a conta e registro de execução antes de serem usadas pelo painel e pela IA.
 - Google limita a listagem atual a 50 campanhas, sem período explícito; Meta solicita insights com limite 100, sem iteração explícita de páginas. A sincronização deverá percorrer resultados completos e registrar período, moeda e fuso.
 - A compilação foi verificada com `tsc --noEmit`, sem erros. Isso não confirma autenticação nem funcionamento das APIs externas.
-- Hostinger: Node 20 disponível; os nove servidores MCP não estavam cadastrados e nenhuma ferramenta Hostinger estava disponível nesta sessão. VPS, recursos, sistema operacional e acesso remoto ainda não foram verificados.
+- Hostinger: conexão com a API validada em 20/10/2026. A VPS `srv2078011.hstgr.cloud` (ID 2078011) está ativa no plano KVM 1, com 1 CPU, 4 GB de RAM e 51.200 MB de disco. O sistema informado é Ubuntu 24.04 com Coolify. A API não mostrou backups disponíveis. A listagem de projetos pelo Docker Manager da Hostinger respondeu que o sistema instalado não é compatível; isso não informa o estado dos projetos no Coolify. Acesso SSH, domínio e serviços internos ainda não foram verificados.
 
 ## Experiência pretendida
 
@@ -35,7 +35,7 @@ Começar com uma aplicação modular e um processo separado para tarefas em segu
 - Banco relacional: clientes, usuários, vínculos de contas, histórico diário de métricas, rascunhos e auditoria. PostgreSQL é a opção inicial a validar com a infraestrutura.
 - Worker: sincronização, relatórios e operações demoradas, com tentativas limitadas, controle de concorrência e prevenção de duplicação.
 - IA: usa ferramentas autorizadas pelo backend. Nunca recebe liberdade para escolher contas fora do cliente ou executar mutações genéricas sem validação.
-- VPS: implantação por contêineres, proxy HTTPS, banco sem exposição pública, segredos fora do código, monitoramento e backup externo com restauração testada. Dimensionamento depende da inspeção da VPS.
+- VPS: implantação inicial enxuta via Coolify a partir do GitHub, sujeita a verificar o painel e os serviços já ativos. Usar proxy HTTPS, banco sem exposição pública, segredos fora do código, monitoramento e backup externo com restauração testada. Com 1 CPU e 4 GB de RAM, limitar a quantidade de processos e medir uso antes de ampliar carga ou adicionar serviços de IA locais.
 - Seleção final de framework, fila e provedor/modelo de IA será registrada após validar requisitos e infraestrutura.
 
 ## Modelo de dados inicial
@@ -50,7 +50,7 @@ Métricas devem guardar origem, moeda, fuso, data de extração e contexto de at
 
 ### 0 — Conexões e infraestrutura
 
-Cadastrar conectores Hostinger, reiniciar o aplicativo e autenticar pelo fluxo oficial. Listar a VPS e verificar plano, CPU, RAM, disco, sistema, estado e serviços existentes. Verificar separadamente acesso à API Hostinger e acesso de administração da máquina. Fazer consultas mínimas de leitura nas plataformas de anúncios e validar versões/permissões. Conclusão: inventário real e diagnóstico de cada conexão, sem publicar campanhas.
+Conexão Hostinger e inventário básico da VPS concluídos. Próximo: verificar acesso ao Coolify/SSH, serviços existentes, uso de recursos e destino de backups. Verificar separadamente acesso à API Hostinger e acesso de administração da máquina. Fazer consultas mínimas de leitura nas plataformas de anúncios e validar versões/permissões. Conclusão: inventário operacional e diagnóstico de cada conexão, sem publicar campanhas.
 
 ### 1 — Base de gestão
 
@@ -78,7 +78,7 @@ Entregar primeiro cadastro de clientes, sincronização, dashboard e análise po
 
 ## Pendências para refinar o plano
 
-- Capacidade e estado real da VPS; domínio/subdomínio destinado à plataforma.
+- Acesso ao Coolify/SSH, serviços em execução, uso real de recursos e domínio/subdomínio destinado à plataforma.
 - Número de clientes, contas e usuários; frequência desejada de atualização.
 - Uso somente interno ou acesso de clientes; necessidade de múltiplas agências no futuro.
 - Situação das permissões de produção, ativos e contas nas duas plataformas.
