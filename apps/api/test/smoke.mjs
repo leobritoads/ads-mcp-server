@@ -40,6 +40,16 @@ test('health is public and client routes require the API key', async () => {
     const denied = await fetch('http://127.0.0.1:' + port + '/clients');
     assert.equal(denied.status, 401);
 
+    const invalidLogin = await fetch('http://127.0.0.1:' + port + '/auth/login', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: 'invalid', password: 'x' })
+    });
+    assert.equal(invalidLogin.status, 400);
+
+    const deniedAdmin = await fetch('http://127.0.0.1:' + port + '/auth/me', {
+      headers: { authorization: 'Bearer ' + apiKey }
+    });
+    assert.equal(deniedAdmin.status, 403);
+
     const invalidClient = await fetch('http://127.0.0.1:' + port + '/clients', {
       method: 'POST',
       headers: { authorization: 'Bearer ' + apiKey, 'content-type': 'application/json' },

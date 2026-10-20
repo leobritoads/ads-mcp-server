@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { Pool } from 'pg';
 
@@ -7,9 +7,11 @@ if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL é obrigatório');
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 1 });
 
 async function main() {
-  const file = resolve(__dirname, '../migrations/001_initial.sql');
-  await pool.query(await readFile(file, 'utf8'));
-  console.log('Initial migration applied');
+  const directory = resolve(__dirname, '../migrations');
+  for (const name of (await readdir(directory)).filter(name => /^\d+_[\w-]+\.sql$/.test(name)).sort()) {
+    await pool.query(await readFile(resolve(directory, name), 'utf8'));
+    console.log(`Migration ${name} applied`);
+  }
 }
 
 main().catch(error => {

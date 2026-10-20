@@ -1,6 +1,7 @@
 import { createServer, IncomingMessage, ServerResponse } from 'node:http';
 import { timingSafeEqual, randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
+import { hashPassword, hashToken, newSessionToken, verifyPassword } from './auth';
 
 const host = process.env.APP_HOST || '127.0.0.1';
 const port = Number(process.env.APP_PORT || '3000');
@@ -22,12 +23,37 @@ function send(response: ServerResponse, status: number, data: unknown) {
   response.end(JSON.stringify(data));
 }
 
-function authorized(request: IncomingMessage): boolean {
+function internalAuthorized(request: IncomingMessage): boolean {
   const supplied = request.headers.authorization?.replace(/^Bearer /i, '') || '';
   const expectedBytes = Buffer.from(apiKey!);
   const suppliedBytes = Buffer.from(supplied);
   return suppliedBytes.length === expectedBytes.length && timingSafeEqual(suppliedBytes, expectedBytes);
 }
+
+type Actor = { id: string | null; role: 'admin' | 'member'; sessionId: string | null };
+
+async function actorFor(request: IncomingMessage): Promise<Actor | null> {
+  if (internalAuthorized(request)) return { id: null, role: 'admin', sessionId: null };
+  const token = request.headers.authorization?.match(/^Bearer ([A-Za-z0-9_-]{43})$/i)?.[1];
+  if (!token) return null;
+  const result = await pool.query(
+    `SELECT s.id AS session_id, u.id, u.role FROM user_sessions s
+     JOIN app_users u ON u.id = s.user_id
+     WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > now() AND u.status = 'active'`,
+    [hashToken(token)]
+  );
+  if (!result.rows[0]) return null;
+  return { id: result.rows[0].id, role: result.rows[0].role, sessionId: result.rows[0].session_id };
+}
+
+async function canAccessClient(actor: Actor, clientId: string): Promise<boolean> {
+  if (actor.role === 'admin') return true;
+  const result = await pool.query('SELECT 1 FROM user_client_access WHERE user_id = $1 AND client_id = $2', [actor.id, clientId]);
+  return result.rowCount === 1;
+}
+
+const loginAttempts = new Map<string, { count: number; until: number }>();
+const fakeHash = 'scrypt:00000000000000000000000000000000:0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000';
 
 async function readJson(request: IncomingMessage): Promise<Record<string, unknown>> {
   const chunks: Buffer[] = [];
@@ -67,18 +93,96 @@ const server = createServer(async (request, response) => {
     }
     return;
   }
-  if (!authorized(request)) {
-    send(response, 401, { error: 'unauthorized' });
-    return;
-  }
-
   try {
+    if (request.method === 'POST' && path === '/auth/login') {
+      const body = await readJson(request);
+      const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+      const password = typeof body.password === 'string' ? body.password : '';
+      if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length > 1024 || !password) {
+        send(response, 400, { error: 'invalid_credentials' });
+        return;
+      }
+      const now = Date.now();
+      const attempts = loginAttempts.get(email);
+      if (attempts && attempts.until > now && attempts.count >= 5) {
+        send(response, 429, { error: 'too_many_attempts' });
+        return;
+      }
+      const result = await pool.query('SELECT id, name, email, role, password_hash FROM app_users WHERE email = $1 AND status = $2', [email, 'active']);
+      const user = result.rows[0];
+      const valid = await verifyPassword(password, user?.password_hash || fakeHash);
+      if (!user || !valid) {
+        if (loginAttempts.size > 10_000) {
+          for (const [key, entry] of loginAttempts) if (entry.until <= now) loginAttempts.delete(key);
+          if (loginAttempts.size > 10_000) loginAttempts.delete(loginAttempts.keys().next().value!);
+        }
+        loginAttempts.set(email, { count: attempts && attempts.until > now ? attempts.count + 1 : 1, until: now + 15 * 60_000 });
+        send(response, 401, { error: 'invalid_credentials' });
+        return;
+      }
+      loginAttempts.delete(email);
+      const token = newSessionToken();
+      const session = await pool.query(
+        `INSERT INTO user_sessions (id, user_id, token_hash, expires_at)
+         VALUES ($1, $2, $3, now() + interval '7 days') RETURNING expires_at`,
+        [randomUUID(), user.id, hashToken(token)]
+      );
+      send(response, 200, { token, expires_at: session.rows[0].expires_at, user: { id: user.id, name: user.name, email: user.email, role: user.role } });
+      return;
+    }
+
+    const actor = await actorFor(request);
+    if (!actor) {
+      send(response, 401, { error: 'unauthorized' });
+      return;
+    }
+    if (request.method === 'GET' && path === '/auth/me') {
+      if (!actor.id) { send(response, 403, { error: 'user_session_required' }); return; }
+      const result = await pool.query('SELECT id, name, email, role FROM app_users WHERE id = $1', [actor.id]);
+      send(response, 200, { user: result.rows[0] });
+      return;
+    }
+    if (request.method === 'POST' && path === '/auth/logout') {
+      if (!actor.sessionId) { send(response, 403, { error: 'user_session_required' }); return; }
+      await pool.query('UPDATE user_sessions SET revoked_at = now() WHERE id = $1', [actor.sessionId]);
+      send(response, 200, { status: 'logged_out' });
+      return;
+    }
+    if (request.method === 'POST' && path === '/users') {
+      if (actor.role !== 'admin') { send(response, 403, { error: 'forbidden' }); return; }
+      const body = await readJson(request);
+      const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 || !validName(body.name) ||
+          typeof body.password !== 'string' || body.password.length < 12 || body.password.length > 1024 ||
+          (body.role !== 'admin' && body.role !== 'member')) {
+        send(response, 422, { error: 'invalid_user' }); return;
+      }
+      const result = await pool.query(
+        'INSERT INTO app_users (id, email, name, password_hash, role) VALUES ($1, $2, $3, $4, $5) RETURNING id, email, name, role, status, created_at',
+        [randomUUID(), email, body.name.trim(), await hashPassword(body.password), body.role]
+      );
+      send(response, 201, { user: result.rows[0] }); return;
+    }
+    const accessMatch = path.match(/^\/clients\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/access\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);
+    if (accessMatch && request.method === 'PUT') {
+      if (actor.role !== 'admin') { send(response, 403, { error: 'forbidden' }); return; }
+      await pool.query('INSERT INTO user_client_access (user_id, client_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [accessMatch[2], accessMatch[1]]);
+      send(response, 200, { status: 'granted' }); return;
+    }
+    if (accessMatch && request.method === 'DELETE') {
+      if (actor.role !== 'admin') { send(response, 403, { error: 'forbidden' }); return; }
+      await pool.query('DELETE FROM user_client_access WHERE user_id = $1 AND client_id = $2', [accessMatch[2], accessMatch[1]]);
+      send(response, 200, { status: 'revoked' }); return;
+    }
     if (request.method === 'GET' && path === '/clients') {
-      const result = await pool.query('SELECT id, name, status, created_at FROM clients ORDER BY name LIMIT 500');
+      const result = actor.role === 'admin'
+        ? await pool.query('SELECT id, name, status, created_at FROM clients ORDER BY name LIMIT 500')
+        : await pool.query('SELECT c.id, c.name, c.status, c.created_at FROM clients c JOIN user_client_access a ON a.client_id = c.id WHERE a.user_id = $1 ORDER BY c.name LIMIT 500', [actor.id]);
       send(response, 200, { clients: result.rows });
       return;
     }
     if (request.method === 'POST' && path === '/clients') {
+      if (actor.role !== 'admin') { send(response, 403, { error: 'forbidden' }); return; }
       const body = await readJson(request);
       if (!validName(body.name)) {
         send(response, 422, { error: 'invalid_name' });
@@ -91,11 +195,13 @@ const server = createServer(async (request, response) => {
 
     const accountsMatch = path.match(/^\/clients\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/accounts$/i);
     if (accountsMatch && request.method === 'GET') {
+      if (!await canAccessClient(actor, accountsMatch[1])) { send(response, 403, { error: 'forbidden' }); return; }
       const result = await pool.query('SELECT id, platform, account_id, label, created_at FROM client_ad_accounts WHERE client_id = $1 ORDER BY platform, label LIMIT 500', [accountsMatch[1]]);
       send(response, 200, { accounts: result.rows });
       return;
     }
     if (accountsMatch && request.method === 'POST') {
+      if (actor.role !== 'admin') { send(response, 403, { error: 'forbidden' }); return; }
       const body = await readJson(request);
       const validAccountId = (body.platform === 'google_ads' && typeof body.account_id === 'string' && /^[0-9]{10}$/.test(body.account_id)) ||
         (body.platform === 'meta_ads' && typeof body.account_id === 'string' && /^act_[0-9]{5,20}$/.test(body.account_id));
@@ -123,7 +229,7 @@ const server = createServer(async (request, response) => {
       return;
     }
     if (code === '23505') {
-      send(response, 409, { error: 'account_already_linked' });
+      send(response, 409, { error: 'already_exists' });
       return;
     }
     console.error('Request failed', error);
