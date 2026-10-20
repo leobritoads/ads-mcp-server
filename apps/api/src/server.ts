@@ -58,6 +58,15 @@ const server = createServer(async (request, response) => {
     send(response, 200, { status: 'ok', service: 'traffic-manager-api' });
     return;
   }
+  if (request.method === 'GET' && path === '/ready') {
+    try {
+      await pool.query('SELECT 1');
+      send(response, 200, { status: 'ready' });
+    } catch {
+      send(response, 503, { status: 'unavailable' });
+    }
+    return;
+  }
   if (!authorized(request)) {
     send(response, 401, { error: 'unauthorized' });
     return;

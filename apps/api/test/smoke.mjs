@@ -33,6 +33,10 @@ test('health is public and client routes require the API key', async () => {
     assert.equal(health.status, 200);
     assert.equal((await health.json()).status, 'ok');
 
+    const readiness = await fetch('http://127.0.0.1:' + port + '/ready');
+    assert.equal(readiness.status, 503);
+    assert.equal((await readiness.json()).status, 'unavailable');
+
     const denied = await fetch('http://127.0.0.1:' + port + '/clients');
     assert.equal(denied.status, 401);
 
