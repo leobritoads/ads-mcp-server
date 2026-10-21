@@ -5,6 +5,7 @@ import { hashPassword, hashToken, newSessionToken, verifyPassword } from './auth
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { answerChat, chatConfigured, AdAccount } from './chat';
+import { pauseCampaign } from './ads-write';
 
 const host = process.env.APP_HOST || '127.0.0.1';
 const port = Number(process.env.APP_PORT || '3000');
@@ -198,6 +199,48 @@ const server = createServer(async (request, response) => {
       if (!actor.id) { send(response, 403, { error: 'user_session_required' }); return; }
       send(response, 200, { enabled: chatConfigured(), model: process.env.OPENAI_MODEL || 'gpt-5.4-mini' }); return;
     }
+    if (request.method === 'GET' && path === '/chat/actions') {
+      if (!actor.id || actor.role !== 'admin') { send(response, 403, { error: 'forbidden' }); return; }
+      const clientId = url.searchParams.get('client_id'), accountId = url.searchParams.get('account_id');
+      if (!clientId || !uuidPattern.test(clientId) || !accountId || !uuidPattern.test(accountId)) { send(response, 422, { error: 'invalid_chat_context' }); return; }
+      const result = await pool.query(
+        `SELECT a.id, a.kind, a.campaign_id, a.reason, a.status, a.created_at, a.decided_at, a.completed_at,
+                c.label AS account_label, c.platform
+         FROM chat_actions a JOIN client_ad_accounts c ON c.id = a.account_id
+         WHERE a.client_id = $1 AND a.account_id = $2 ORDER BY a.created_at DESC LIMIT 30`,
+        [clientId, accountId]
+      );
+      send(response, 200, { actions: result.rows }); return;
+    }
+    const chatActionMatch = path.match(/^\/chat\/actions\/([0-9a-f-]{36})\/(approve|reject)$/i);
+    if (chatActionMatch && request.method === 'POST') {
+      if (!actor.id || actor.role !== 'admin') { send(response, 403, { error: 'forbidden' }); return; }
+      const id = chatActionMatch[1], decision = chatActionMatch[2];
+      if (!uuidPattern.test(id)) { send(response, 422, { error: 'invalid_action' }); return; }
+      const result = await pool.query(
+        `UPDATE chat_actions SET status = $2, decided_by = $3, decided_at = now()
+         WHERE id = $1 AND status = 'pending'
+         RETURNING id, account_id, client_id, campaign_id`,
+        [id, decision === 'reject' ? 'rejected' : 'executing', actor.id]
+      );
+      const action = result.rows[0];
+      if (!action) { send(response, 409, { error: 'action_not_pending' }); return; }
+      if (decision === 'reject') { send(response, 200, { status: 'rejected' }); return; }
+      const linked = await pool.query('SELECT platform, account_id, label FROM client_ad_accounts WHERE id = $1 AND client_id = $2', [action.account_id, action.client_id]);
+      if (!linked.rows[0]) {
+        await pool.query("UPDATE chat_actions SET status = 'uncertain', result = $2, completed_at = now() WHERE id = $1", [id, JSON.stringify({ error: 'account_not_found' })]);
+        send(response, 409, { error: 'account_not_found' }); return;
+      }
+      try {
+        const outcome = await pauseCampaign(linked.rows[0] as AdAccount, action.campaign_id);
+        await pool.query("UPDATE chat_actions SET status = 'succeeded', result = $2, completed_at = now() WHERE id = $1", [id, JSON.stringify(outcome)]);
+        send(response, 200, { status: 'succeeded' }); return;
+      } catch (error) {
+        await pool.query("UPDATE chat_actions SET status = 'uncertain', result = $2, completed_at = now() WHERE id = $1", [id, JSON.stringify({ error: 'execution_failed' })]);
+        console.error('Ad action uncertain', id, error instanceof Error ? error.name : 'unknown');
+        send(response, 502, { error: 'action_uncertain' }); return;
+      }
+    }
     if ((request.method === 'GET' || request.method === 'POST') && path === '/chat/messages') {
       if (!actor.id) { send(response, 403, { error: 'user_session_required' }); return; }
       const body = request.method === 'POST' ? await readJson(request) : null;
@@ -236,7 +279,17 @@ const server = createServer(async (request, response) => {
         [actor.id, clientId, accountId || null]
       );
       let answer: string;
-      try { answer = await answerChat(history.rows.reverse(), message.trim(), account); }
+      try {
+        const propose = actor.role === 'admin' && accountId && account ? async (campaignId: string, reason: string) => {
+          const id = randomUUID();
+          await pool.query(
+            "INSERT INTO chat_actions (id, proposed_by, client_id, account_id, kind, campaign_id, reason) VALUES ($1,$2,$3,$4,'pause_campaign',$5,$6)",
+            [id, actor.id, clientId, accountId, campaignId, reason]
+          );
+          return id;
+        } : undefined;
+        answer = await answerChat(history.rows.reverse(), message.trim(), account, propose);
+      }
       catch (error) {
         console.error('Chat failed', error instanceof Error ? error.message : 'unknown');
         send(response, 502, { error: 'ai_unavailable' }); return;

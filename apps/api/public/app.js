@@ -1,5 +1,5 @@
 const $ = (selector) => document.querySelector(selector);
-const state = { user: null, clients: [], users: [], accounts: [], access: [], view: 'overview', selected: null, search: '', filter: 'all', chatClientId: '', chatAccountId: '', chatAccounts: [], chatMessages: [], chatEnabled: false };
+const state = { user: null, clients: [], users: [], accounts: [], access: [], view: 'overview', selected: null, search: '', filter: 'all', chatClientId: '', chatAccountId: '', chatAccounts: [], chatMessages: [], chatActions: [], chatEnabled: false };
 const content = $('#content');
 
 function esc(value) {
@@ -11,7 +11,7 @@ function toast(message, error = false) {
   const element = $('#toast'); element.textContent = message; element.classList.toggle('error', error); element.hidden = false;
   clearTimeout(toast.timer); toast.timer = setTimeout(() => { element.hidden = true; }, 4200);
 }
-const errors = { unauthorized: 'Sua sessão terminou. Entre novamente.', invalid_credentials: 'E-mail ou senha incorretos.', too_many_attempts: 'Muitas tentativas. Aguarde 15 minutos.', already_exists: 'Este registro já existe.', invalid_account: 'Revise o ID e o nome da conta.', invalid_name: 'Informe um nome com pelo menos 2 caracteres.', invalid_user: 'Revise os dados do usuário. A senha deve ter ao menos 12 caracteres.', forbidden: 'Você não tem permissão para esta ação.', ai_not_configured: 'Configure OPENAI_API_KEY no Coolify para ativar o chat.', ai_unavailable: 'A IA está indisponível no momento. Tente novamente.', chat_rate_limited: 'Limite temporário de mensagens. Aguarde um minuto.' };
+const errors = { unauthorized: 'Sua sessão terminou. Entre novamente.', invalid_credentials: 'E-mail ou senha incorretos.', too_many_attempts: 'Muitas tentativas. Aguarde 15 minutos.', already_exists: 'Este registro já existe.', invalid_account: 'Revise o ID e o nome da conta.', invalid_name: 'Informe um nome com pelo menos 2 caracteres.', invalid_user: 'Revise os dados do usuário. A senha deve ter ao menos 12 caracteres.', forbidden: 'Você não tem permissão para esta ação.', ai_not_configured: 'Configure OPENAI_API_KEY no Coolify para ativar o chat.', ai_unavailable: 'A IA está indisponível no momento. Tente novamente.', chat_rate_limited: 'Limite temporário de mensagens. Aguarde um minuto.', action_not_pending: 'Esta proposta já foi decidida.', action_uncertain: 'A execução teve resultado incerto. Confira a campanha na plataforma antes de tentar outra ação.' };
 async function api(path, options = {}) {
   const response = await fetch(path, { credentials: 'same-origin', ...options, headers: { ...(options.body ? { 'content-type': 'application/json' } : {}), ...options.headers } });
   const data = await response.json().catch(() => ({}));
@@ -93,18 +93,21 @@ function chat() {
   const clientOptions = clients.map(client => `<option value="${esc(client.id)}" ${state.chatClientId === client.id ? 'selected' : ''}>${esc(client.name)}</option>`).join('');
   const accountOptions = state.chatAccounts.map(account => `<option value="${esc(account.id)}" ${state.chatAccountId === account.id ? 'selected' : ''}>${esc(account.platform === 'google_ads' ? 'Google Ads' : 'Meta Ads')} · ${esc(account.label)}</option>`).join('');
   const messages = state.chatMessages.length ? state.chatMessages.map(item => `<div class="chat-message ${item.role === 'user' ? 'from-user' : 'from-assistant'}"><span class="chat-author">${item.role === 'user' ? 'Você' : 'Assistente'}</span><div>${esc(item.content)}</div></div>`).join('') : '<div class="chat-empty">Escolha uma conta e pergunte sobre campanhas, desempenho ou próximos passos.</div>';
+  const actionCards = state.user.role === 'admin' && state.chatAccountId ? state.chatActions.map(item => `<div class="chat-action"><div><strong>Pausar campanha ${esc(item.campaign_id)}</strong><span class="badge ${item.status === 'succeeded' ? '' : 'blue'}">${esc(({ pending: 'Aguardando aprovação', executing: 'Executando', succeeded: 'Concluída', rejected: 'Rejeitada', uncertain: 'Verificar na plataforma' })[item.status] || item.status)}</span></div><p>${esc(item.platform === 'google_ads' ? 'Google Ads' : 'Meta Ads')} · ${esc(item.account_label)} · ${esc(item.reason)}</p>${item.status === 'pending' ? `<div class="chat-action-buttons"><button class="button small primary" data-action="approve-chat-action" data-id="${esc(item.id)}">Confirmar pausa</button><button class="button small" data-action="reject-chat-action" data-id="${esc(item.id)}">Rejeitar</button></div>` : ''}</div>`).join('') : '';
   return `${pageTitle('ASSISTENTE IA', 'Converse com seus dados', 'Pergunte sobre uma conta de anúncios e consulte métricas pelo chat.')}
     <section class="panel chat-panel"><div class="chat-context"><label class="field">Cliente<select id="chat-client" ${clients.length ? '' : 'disabled'}>${clientOptions || '<option value="">Cadastre um cliente primeiro</option>'}</select></label><label class="field">Conta de anúncios<select id="chat-account" ${clients.length ? '' : 'disabled'}><option value="">Sem conta · estratégia geral</option>${accountOptions}</select></label></div>
-    <div class="chat-notice">Consultas às contas são somente leitura nesta etapa. Mensagens e dados consultados são enviados à OpenAI para gerar a resposta.</div>
+    <div class="chat-notice">As consultas são somente leitura. Administradores podem pedir a pausa de uma campanha; ela só é executada após confirmação explícita abaixo. Mensagens e dados consultados são enviados à OpenAI.</div>
+    ${actionCards ? `<div class="chat-actions"><h2>Comandos propostos</h2>${actionCards}</div>` : ''}
     <div id="chat-log" class="chat-log" aria-live="polite">${messages}</div>
     <form id="chat-form" class="chat-compose"><textarea name="message" maxlength="4000" rows="3" placeholder="Ex.: Quais campanhas tiveram mais cliques nos últimos 7 dias?" aria-label="Mensagem" required ${!state.chatEnabled || !clients.length ? 'disabled' : ''}></textarea><button class="button primary" type="submit" ${!state.chatEnabled || !clients.length ? 'disabled' : ''}>Enviar ↗</button></form>
     ${state.chatEnabled ? '' : '<p class="chat-setup">O chat aguarda a configuração de OPENAI_API_KEY no Coolify.</p>'}</section>`;
 }
 async function loadChatMessages() {
-  if (!state.chatClientId) { state.chatMessages = []; render(); return; }
+  if (!state.chatClientId) { state.chatMessages = []; state.chatActions = []; render(); return; }
   const params = new URLSearchParams({ client_id: state.chatClientId });
   if (state.chatAccountId) params.set('account_id', state.chatAccountId);
   state.chatMessages = (await api(`/chat/messages?${params}`)).messages;
+  state.chatActions = state.user.role === 'admin' && state.chatAccountId ? (await api(`/chat/actions?${params}`)).actions : [];
   render();
   $('#chat-log')?.scrollTo(0, $('#chat-log').scrollHeight);
 }
@@ -168,6 +171,14 @@ content.addEventListener('click', async event => {
     if (action === 'show-clients') await navigate('clients');
     if (action === 'new-client') await navigate('new');
     if (action === 'open-client') await openClient(button.dataset.id);
+    if (action === 'approve-chat-action' || action === 'reject-chat-action') {
+      const proposal = state.chatActions.find(item => item.id === button.dataset.id && item.status === 'pending');
+      if (!proposal) throw new Error('Esta proposta já foi decidida.');
+      if (action === 'approve-chat-action' && !confirm(`Pausar a campanha ${proposal.campaign_id} na conta ${proposal.account_label} (${proposal.platform === 'google_ads' ? 'Google Ads' : 'Meta Ads'})?`)) return;
+      button.disabled = true;
+      try { await api(`/chat/actions/${proposal.id}/${action === 'approve-chat-action' ? 'approve' : 'reject'}`, { method: 'POST' }); toast(action === 'approve-chat-action' ? 'Pausa solicitada. Confira o status da campanha.' : 'Proposta rejeitada.'); }
+      finally { await loadChatMessages(); }
+    }
     if (action === 'remove-account') {
       if (!confirm('Remover esta conta do cliente?')) return;
       await api(`/clients/${state.selected}/accounts/${button.dataset.id}`, { method: 'DELETE' });

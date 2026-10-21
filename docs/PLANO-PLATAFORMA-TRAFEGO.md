@@ -2,7 +2,7 @@
 
 Plano inicial de 20/10/2026. Escopo proposto: ferramenta interna da agência, com vários clientes e contas Google Ads e Meta Ads. Portal de clientes e comercialização como SaaS ficam para uma etapa posterior.
 
-Implementação atual: `apps/api/` contém API, migrações PostgreSQL, login com sessões revogáveis, permissões por cliente, interface de clientes/contas/equipe e a primeira versão do chat. O chat consulta contas em modo somente leitura; depende da chave OpenAI e das credenciais de anúncios configuradas como segredos no Coolify. Execução de alterações, sincronização e dashboards continuam pendentes. `deploy/compose.yaml` prepara uma execução alternativa em contêiner.
+Implementação atual: `apps/api/` contém API, migrações PostgreSQL, login com sessões revogáveis, permissões por cliente, interface de clientes/contas/equipe e a primeira versão do chat. O chat consulta contas em modo somente leitura e pode propor a pausa de uma campanha, que exige confirmação de um administrador antes da execução. O chat depende da chave OpenAI e das credenciais de anúncios configuradas como segredos no Coolify. Criação de campanhas, sincronização e dashboards continuam pendentes. `deploy/compose.yaml` prepara uma execução alternativa em contêiner.
 
 As dependências da API foram separadas das do MCP. A inclusão dos SDKs de anúncios na API trouxe quatro alertas moderados transitivos na auditoria npm (`stream-json` e `uuid`, entre outros); as versões compatíveis não eliminam todos os alertas. O pacote MCP antigo também tinha alertas próprios. Revisar dependências antes de ampliar o uso.
 
@@ -10,7 +10,7 @@ As dependências da API foram separadas das do MCP. A inclusão dos SDKs de anú
 
 - O repositório começou como servidor MCP em TypeScript, conectado por stdio, com sete ferramentas; a aplicação web foi adicionada em `apps/api/`.
 - Já existem consultas e operações de escrita para Google Ads e Meta Ads, seleção de conta por chamada e suporte à MCC do Google.
-- No repositório inicial não havia cadastro de clientes, autenticação, banco, painel web, sincronização ou trilha de aprovação. Cadastro, banco, painel e chat de leitura foram adicionados; sincronização e aprovação de ações permanecem pendentes.
+- No repositório inicial não havia cadastro de clientes, autenticação, banco, painel web, sincronização ou trilha de aprovação. Cadastro, banco, painel, chat de leitura e aprovação da pausa de campanhas foram adicionados; sincronização e ações adicionais permanecem pendentes.
 - Credenciais são lidas do ambiente; Meta inicializa um cliente global. Para conexões independentes, será necessário isolar credenciais por conexão e evitar estado global compartilhado.
 - As operações genéricas de escrita recebem payloads amplos. Precisam de validação de entrada, autorização sobre a conta e registro de execução antes de serem usadas pelo painel e pela IA.
 - Google limita a listagem atual a 50 campanhas, sem período explícito; Meta solicita insights com limite 100, sem iteração explícita de páginas. A sincronização deverá percorrer resultados completos e registrar período, moeda e fuso.
@@ -78,7 +78,7 @@ Preparar ambiente de homologação, HTTPS, monitoramento e backups. Validar rest
 ## Prioridade atual
 
 1. Ativar o chat no Coolify com chave OpenAI e credenciais de anúncios como segredos; testar consultas reais em uma conta piloto de cada plataforma e conferir os números com as interfaces oficiais.
-2. Criar ações propostas pelo chat, revisão do cliente/conta/parâmetros, aprovação humana, execução restrita por ferramenta e trilha de auditoria. Começar com pausar/reativar campanha e nunca expor mutações genéricas diretamente ao modelo.
+2. Validar em conta piloto a aprovação e execução da pausa de campanha; depois estender o fluxo a reativação e criação de campanhas com orçamento, segmentação e criativos revisados antes do envio. Nunca expor mutações genéricas diretamente ao modelo.
 3. Criar o fluxo de campanhas por prompts: rascunho de Google Search e de um objetivo Meta, orçamento e criativos validados, criação pausada, conferência e ativação explícita.
 4. Expandir sincronização, dashboards e relatórios usando os mesmos vínculos e controles de acesso.
 

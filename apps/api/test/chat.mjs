@@ -33,3 +33,32 @@ test('chat sends no write tools or stored conversation to the AI provider', asyn
     else process.env.OPENAI_API_KEY = previousKey;
   }
 });
+
+test('pause command creates a proposal and never executes a mutation during chat', async () => {
+  const previousFetch = global.fetch;
+  const previousKey = process.env.OPENAI_API_KEY;
+  process.env.OPENAI_API_KEY = 'unit-test-key';
+  const requests = [];
+  const proposals = [];
+  global.fetch = async (_url, options) => {
+    const request = JSON.parse(options.body);
+    requests.push(request);
+    return { ok: true, json: async () => requests.length === 1
+      ? { output: [{ type: 'function_call', name: 'propose_pause_campaign', call_id: 'call_1', arguments: JSON.stringify({ campaign_id: '123456', reason: 'Solicitado pelo usuário' }) }] }
+      : { output: [{ type: 'message', content: [{ type: 'output_text', text: 'Proposta aguardando aprovação.' }] }] } };
+  };
+  try {
+    const answer = await answerChat([], 'Pause a campanha 123456', google, async (id, reason) => {
+      proposals.push({ id, reason }); return 'proposal-1';
+    });
+    assert.match(answer, /aguardando aprovação/);
+    assert.deepEqual(proposals, [{ id: '123456', reason: 'Solicitado pelo usuário' }]);
+    assert.equal(requests[0].tools.some(tool => tool.name === 'propose_pause_campaign'), true);
+    assert.equal(requests[0].tools.some(tool => tool.name === 'pause_campaign'), false);
+    assert.deepEqual(JSON.parse(requests[1].input.at(-1).output), { proposal_id: 'proposal-1', status: 'pending_approval' });
+  } finally {
+    global.fetch = previousFetch;
+    if (previousKey === undefined) delete process.env.OPENAI_API_KEY;
+    else process.env.OPENAI_API_KEY = previousKey;
+  }
+});
