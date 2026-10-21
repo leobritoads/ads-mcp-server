@@ -5,7 +5,7 @@ import { hashPassword, hashToken, newSessionToken, verifyPassword } from './auth
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { answerChat, chatConfigured, AdAccount } from './chat';
-import { pauseCampaign } from './ads-write';
+import { pauseCampaign, classifyActionFailure } from './ads-write';
 
 const host = process.env.APP_HOST || '127.0.0.1';
 const port = Number(process.env.APP_PORT || '3000');
@@ -204,7 +204,7 @@ const server = createServer(async (request, response) => {
       const clientId = url.searchParams.get('client_id'), accountId = url.searchParams.get('account_id');
       if ((clientId && !uuidPattern.test(clientId)) || (accountId && !uuidPattern.test(accountId))) { send(response, 422, { error: 'invalid_chat_context' }); return; }
       const result = await pool.query(
-        `SELECT a.id, a.kind, a.campaign_id, a.reason, a.status, a.created_at, a.decided_at, a.completed_at,
+        `SELECT a.id, a.kind, a.campaign_id, a.reason, a.status, a.result, a.created_at, a.decided_at, a.completed_at,
                 c.label AS account_label, c.platform, cl.name AS client_name
          FROM chat_actions a JOIN client_ad_accounts c ON c.id = a.account_id JOIN clients cl ON cl.id = a.client_id
          WHERE ($1::uuid IS NULL OR a.client_id = $1) AND ($2::uuid IS NULL OR a.account_id = $2)
@@ -237,9 +237,10 @@ const server = createServer(async (request, response) => {
         await pool.query("UPDATE chat_actions SET status = 'succeeded', result = $2, completed_at = now() WHERE id = $1", [id, JSON.stringify(outcome)]);
         send(response, 200, { status: 'succeeded' }); return;
       } catch (error) {
-        await pool.query("UPDATE chat_actions SET status = 'uncertain', result = $2, completed_at = now() WHERE id = $1", [id, JSON.stringify({ error: 'execution_failed' })]);
-        console.error('Ad action uncertain', id, error instanceof Error ? error.name : 'unknown');
-        send(response, 502, { error: 'action_uncertain' }); return;
+        const failure = classifyActionFailure(error);
+        await pool.query('UPDATE chat_actions SET status = $2, result = $3, completed_at = now() WHERE id = $1', [id, failure.status, JSON.stringify({ error_code: failure.code })]);
+        console.error('Ad action failed', id, failure.status, failure.code);
+        send(response, 502, { error: failure.status === 'failed' ? 'action_failed' : 'action_uncertain', code: failure.code }); return;
       }
     }
     if ((request.method === 'GET' || request.method === 'POST') && path === '/chat/messages') {
