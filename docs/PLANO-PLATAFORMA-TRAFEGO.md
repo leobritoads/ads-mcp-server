@@ -1,22 +1,22 @@
-# Plataforma de gestão de tráfego com IA — LDA Digital
+# Plataforma de gestão de tráfego com IA — LDA Solutions
 
 Plano inicial de 20/10/2026. Escopo proposto: ferramenta interna da agência, com vários clientes e contas Google Ads e Meta Ads. Portal de clientes e comercialização como SaaS ficam para uma etapa posterior.
 
-Implementação inicial: `apps/api/` contém a API isolada, migrações PostgreSQL, login com sessões revogáveis, permissões por cliente e a primeira interface para clientes, contas e equipe. `deploy/compose.yaml` prepara uma execução alternativa em contêiner. Sincronização e dashboards de métricas continuam pendentes.
+Implementação atual: `apps/api/` contém API, migrações PostgreSQL, login com sessões revogáveis, permissões por cliente, interface de clientes/contas/equipe e a primeira versão do chat. O chat consulta contas em modo somente leitura; depende da chave OpenAI e das credenciais de anúncios configuradas como segredos no Coolify. Execução de alterações, sincronização e dashboards continuam pendentes. `deploy/compose.yaml` prepara uma execução alternativa em contêiner.
 
-As dependências da API foram separadas das do MCP. A auditoria da instalação da API não apontou vulnerabilidades; a auditoria do pacote MCP antigo apontou 15 alertas (7 moderados, 7 altos e 1 crítico) em dependências atuais. Tratar a atualização desse pacote como trabalho separado antes de ampliar seu uso.
+As dependências da API foram separadas das do MCP. A inclusão dos SDKs de anúncios na API trouxe quatro alertas moderados transitivos na auditoria npm (`stream-json` e `uuid`, entre outros); as versões compatíveis não eliminam todos os alertas. O pacote MCP antigo também tinha alertas próprios. Revisar dependências antes de ampliar o uso.
 
 ## Diagnóstico verificado
 
-- O repositório é um servidor MCP em TypeScript, conectado por stdio, com sete ferramentas. Ainda não é uma aplicação web.
+- O repositório começou como servidor MCP em TypeScript, conectado por stdio, com sete ferramentas; a aplicação web foi adicionada em `apps/api/`.
 - Já existem consultas e operações de escrita para Google Ads e Meta Ads, seleção de conta por chamada e suporte à MCC do Google.
-- No repositório inicial não havia cadastro de clientes, autenticação de usuários, banco de dados, painel web, sincronização agendada ou trilha de aprovação. Cadastro, banco e autenticação básica foram adicionados depois; painel, sincronização e aprovações permanecem pendentes.
+- No repositório inicial não havia cadastro de clientes, autenticação, banco, painel web, sincronização ou trilha de aprovação. Cadastro, banco, painel e chat de leitura foram adicionados; sincronização e aprovação de ações permanecem pendentes.
 - Credenciais são lidas do ambiente; Meta inicializa um cliente global. Para conexões independentes, será necessário isolar credenciais por conexão e evitar estado global compartilhado.
 - As operações genéricas de escrita recebem payloads amplos. Precisam de validação de entrada, autorização sobre a conta e registro de execução antes de serem usadas pelo painel e pela IA.
 - Google limita a listagem atual a 50 campanhas, sem período explícito; Meta solicita insights com limite 100, sem iteração explícita de páginas. A sincronização deverá percorrer resultados completos e registrar período, moeda e fuso.
 - A compilação foi verificada com `tsc --noEmit`, sem erros. Isso não confirma autenticação nem funcionamento das APIs externas.
 - Hostinger: conexão com a API validada em 20/10/2026. A VPS `srv2078011.hstgr.cloud` (ID 2078011) está ativa no plano KVM 1, com 1 CPU, 4 GB de RAM e 51.200 MB de disco. O sistema informado é Ubuntu 24.04 com Coolify. A API não mostrou backups disponíveis. A listagem de projetos pelo Docker Manager da Hostinger respondeu que o sistema instalado não é compatível; isso não informa o estado dos projetos no Coolify. Acesso SSH, domínio e serviços internos ainda não foram verificados.
-- Coolify: conexão validada. A integração GitHub lista `leobritoads/ads-mcp-server`. O projeto separado `Ads Manager` contém o PostgreSQL privado `ads-manager-postgres` (UUID `c71zplmi2e4eo4bxjaw1guai`, banco e usuário `ads_manager`), verificado como `running:healthy` em 20/10/2026. Há volume persistente e backup diário local com retenção de sete cópias; a primeira execução terminou com sucesso. A API e a primeira interface `ads-manager-api-preview` (UUID `gfk18hsdsyceyidu6qqjwzv6`) estão ligadas ao banco dedicado, sem domínio público. O deploy do commit `62012b4` terminou com sucesso, as duas migrações foram aplicadas e a aplicação foi verificada como `running:healthy`. O projeto `erp-iluminacao` e seu banco permanecem separados.
+- Coolify: o projeto separado `Ads Manager` contém o PostgreSQL privado `ads-manager-postgres` (UUID `c71zplmi2e4eo4bxjaw1guai`) e a aplicação `ads-manager-api-preview` (UUID `gfk18hsdsyceyidu6qqjwzv6`). Há volume persistente e backup diário local com retenção de sete cópias; a primeira execução terminou com sucesso. O domínio `https://ads.leodoads.com.br` aponta para a VPS e respondeu por HTTPS válido em 20/10/2026. A aplicação e o banco responderam normalmente; o projeto `erp-iluminacao` permanece separado.
 
 ## Experiência pretendida
 
@@ -75,9 +75,12 @@ Começar com um fluxo de Google Search e um objetivo Meta escolhido para o pilot
 
 Preparar ambiente de homologação, HTTPS, monitoramento e backups. Validar restauração, reinício, atualização e reversão de aplicação. Implantação depende de conhecer a máquina e seus serviços atuais. Conclusão: piloto com poucos clientes e recuperação documentada antes de ampliar uso.
 
-## Prioridade recomendada
+## Prioridade atual
 
-Entregar primeiro cadastro de clientes, sincronização, dashboard e análise por IA. Isso estabelece dados e permissões que também serão usados na criação de campanhas. Campanhas por prompts entram depois dessa base, com aprovação de orçamento e conteúdo.
+1. Ativar o chat no Coolify com chave OpenAI e credenciais de anúncios como segredos; testar consultas reais em uma conta piloto de cada plataforma e conferir os números com as interfaces oficiais.
+2. Criar ações propostas pelo chat, revisão do cliente/conta/parâmetros, aprovação humana, execução restrita por ferramenta e trilha de auditoria. Começar com pausar/reativar campanha e nunca expor mutações genéricas diretamente ao modelo.
+3. Criar o fluxo de campanhas por prompts: rascunho de Google Search e de um objetivo Meta, orçamento e criativos validados, criação pausada, conferência e ativação explícita.
+4. Expandir sincronização, dashboards e relatórios usando os mesmos vínculos e controles de acesso.
 
 ## Pendências para refinar o plano
 
@@ -95,4 +98,4 @@ Entregar primeiro cadastro de clientes, sincronização, dashboard e análise po
 - Google Ads — credenciais e acesso: https://developers.google.com/google-ads/api/docs/api-policy/developer-token
 - Meta — documentação da Marketing API a verificar durante o diagnóstico: https://developers.facebook.com/docs/marketing-apis/
 
-Este documento não representa implementação, teste de conexão remota ou implantação concluídos. Não estabelece prazo ou capacidade da VPS sem evidências.
+Este documento combina funcionalidades já implantadas e etapas futuras. Não presume que credenciais de anúncios ou chave da OpenAI estejam configuradas na VPS, nem que as APIs externas já tenham sido testadas por este painel.

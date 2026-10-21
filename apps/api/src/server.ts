@@ -4,6 +4,7 @@ import { Pool } from 'pg';
 import { hashPassword, hashToken, newSessionToken, verifyPassword } from './auth';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { answerChat, chatConfigured, AdAccount } from './chat';
 
 const host = process.env.APP_HOST || '127.0.0.1';
 const port = Number(process.env.APP_PORT || '3000');
@@ -77,6 +78,8 @@ async function canAccessClient(actor: Actor, clientId: string): Promise<boolean>
 }
 
 const loginAttempts = new Map<string, { count: number; until: number }>();
+const chatAttempts = new Map<string, { count: number; until: number }>();
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const fakeHash = 'scrypt:00000000000000000000000000000000:0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000';
 
 async function readJson(request: IncomingMessage): Promise<Record<string, unknown>> {
@@ -102,7 +105,8 @@ function validName(value: unknown): value is string {
 }
 
 const server = createServer(async (request, response) => {
-  const path = new URL(request.url || '/', 'http://localhost').pathname;
+  const url = new URL(request.url || '/', 'http://localhost');
+  const path = url.pathname;
 
   const asset = path === '/' ? ['index.html', 'text/html; charset=utf-8'] :
     path === '/app.js' ? ['app.js', 'text/javascript; charset=utf-8'] :
@@ -189,6 +193,62 @@ const server = createServer(async (request, response) => {
       const result = await pool.query('SELECT id, name, email, role FROM app_users WHERE id = $1', [actor.id]);
       send(response, 200, { user: result.rows[0] });
       return;
+    }
+    if (request.method === 'GET' && path === '/chat/config') {
+      if (!actor.id) { send(response, 403, { error: 'user_session_required' }); return; }
+      send(response, 200, { enabled: chatConfigured(), model: process.env.OPENAI_MODEL || 'gpt-5.4-mini' }); return;
+    }
+    if ((request.method === 'GET' || request.method === 'POST') && path === '/chat/messages') {
+      if (!actor.id) { send(response, 403, { error: 'user_session_required' }); return; }
+      const body = request.method === 'POST' ? await readJson(request) : null;
+      const clientId = request.method === 'POST' ? body?.client_id : url.searchParams.get('client_id');
+      const accountId = request.method === 'POST' ? body?.account_id : url.searchParams.get('account_id');
+      if (typeof clientId !== 'string' || !uuidPattern.test(clientId) ||
+          (accountId != null && (typeof accountId !== 'string' || !uuidPattern.test(accountId)))) {
+        send(response, 422, { error: 'invalid_chat_context' }); return;
+      }
+      if (!await canAccessClient(actor, clientId)) { send(response, 403, { error: 'forbidden' }); return; }
+      const client = await pool.query('SELECT id FROM clients WHERE id = $1', [clientId]);
+      if (!client.rows[0]) { send(response, 404, { error: 'client_not_found' }); return; }
+      let account: AdAccount | null = null;
+      if (accountId) {
+        const result = await pool.query('SELECT platform, account_id, label FROM client_ad_accounts WHERE id = $1 AND client_id = $2', [accountId, clientId]);
+        if (!result.rows[0]) { send(response, 404, { error: 'account_not_found' }); return; }
+        account = result.rows[0] as AdAccount;
+      }
+      if (request.method === 'GET') {
+        const result = await pool.query(
+          'SELECT id, role, content, created_at FROM chat_messages WHERE user_id = $1 AND client_id = $2 AND account_id IS NOT DISTINCT FROM $3 ORDER BY sequence DESC LIMIT 100',
+          [actor.id, clientId, accountId || null]
+        );
+        send(response, 200, { messages: result.rows.reverse() }); return;
+      }
+      if (!chatConfigured()) { send(response, 503, { error: 'ai_not_configured' }); return; }
+      const message = body?.message;
+      if (typeof message !== 'string' || !message.trim() || message.length > 4000) { send(response, 422, { error: 'invalid_chat_message' }); return; }
+      const now = Date.now();
+      const attempt = chatAttempts.get(actor.id);
+      if (attempt && attempt.until > now && attempt.count >= 10) { send(response, 429, { error: 'chat_rate_limited' }); return; }
+      if (chatAttempts.size > 10_000) for (const [key, value] of chatAttempts) if (value.until <= now) chatAttempts.delete(key);
+      chatAttempts.set(actor.id, { count: attempt && attempt.until > now ? attempt.count + 1 : 1, until: now + 60_000 });
+      const history = await pool.query(
+        'SELECT role, content FROM chat_messages WHERE user_id = $1 AND client_id = $2 AND account_id IS NOT DISTINCT FROM $3 ORDER BY sequence DESC LIMIT 20',
+        [actor.id, clientId, accountId || null]
+      );
+      let answer: string;
+      try { answer = await answerChat(history.rows.reverse(), message.trim(), account); }
+      catch (error) {
+        console.error('Chat failed', error instanceof Error ? error.message : 'unknown');
+        send(response, 502, { error: 'ai_unavailable' }); return;
+      }
+      const ids = [randomUUID(), randomUUID()];
+      const result = await pool.query(
+        `INSERT INTO chat_messages (id, user_id, client_id, account_id, role, content)
+         VALUES ($1,$3,$4,$5,'user',$6), ($2,$3,$4,$5,'assistant',$7)
+         RETURNING id, role, content, created_at`,
+        [ids[0], ids[1], actor.id, clientId, accountId || null, message.trim(), answer]
+      );
+      send(response, 201, { messages: result.rows }); return;
     }
     if (request.method === 'POST' && path === '/auth/logout') {
       if (!actor.sessionId) { send(response, 403, { error: 'user_session_required' }); return; }
