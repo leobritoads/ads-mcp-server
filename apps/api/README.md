@@ -1,6 +1,6 @@
 # Aplicação de gestão de tráfego
 
-Esta pasta contém a primeira interface de gestão e sua API, separadas do servidor MCP existente em `src/`. O painel oferece login, visão geral, cadastro e edição de clientes, vínculo de contas de anúncios e permissões da equipe. Métricas e consultas às plataformas ainda não estão disponíveis. A chave `APP_API_KEY` é exclusiva para automação interna e nunca deve ser enviada ao navegador.
+Esta pasta contém a primeira interface de gestão da LDA Solutions e sua API, separadas do servidor MCP existente em `src/`. O painel oferece login, visão geral, cadastro e edição de clientes, vínculo de contas de anúncios e permissões da equipe. Métricas e consultas às plataformas ainda não estão disponíveis. A chave `APP_API_KEY` é exclusiva para automação interna e nunca deve ser enviada ao navegador.
 
 ## Execução local
 
@@ -38,7 +38,7 @@ As dependências desta API ficam em `apps/api/package.json`, separadas das depen
 
 A aplicação `ads-manager-api-preview` (UUID `gfk18hsdsyceyidu6qqjwzv6`) está no projeto `Ads Manager`, a partir da branch `codex/traffic-manager-foundation` do repositório privado. Usa `apps/api/Dockerfile`, porta interna 3000, `DATABASE_URL` do PostgreSQL dedicado e `APP_API_KEY` como segredo no Coolify. O contêiner aplica as migrações antes de iniciar o servidor e o Coolify consulta `GET /ready`. O deploy da interface (commit `62012b4`) terminou `finished` e a aplicação foi verificada como `running:healthy`. Não há domínio nem mapeamento público de porta. O primeiro administrador foi criado em 20/10/2026 com uma senha gerada fora do repositório; as variáveis de bootstrap foram removidas do Coolify. Novas instalações ainda precisam executar o comando acima.
 
-O deploy automático está desligado para esta versão interna; após novos commits, faça um deploy manual e verifique o estado e os logs no Coolify. `deploy/compose.yaml` permanece como alternativa local, não como configuração ativa do Coolify. Antes da exposição pública, ainda são necessários domínio HTTPS, `APP_PUBLIC_ORIGIN`, recuperação de acesso e revisão dos limites de requisições. Não publique a porta 3000 diretamente na internet.
+O deploy automático está desligado para esta versão interna; após novos commits, faça um deploy manual e verifique o estado e os logs no Coolify. `deploy/compose.yaml` permanece como alternativa local, não como configuração ativa do Coolify. O endereço escolhido é `https://ads.leodoads.com.br`. Na zona DNS da HostGator para `leodoads.com.br`, crie um registro **A** com nome `ads`, valor `200.141.16.144` e TTL 3600 segundos (ou o padrão da zona). Não altere os nameservers nem os registros existentes. O Coolify deverá emitir o certificado HTTPS depois que esse registro resolver para a VPS. Não publique a porta 3000 diretamente na internet.
 
 O banco tem volume persistente e backup diário local com retenção de sete cópias. A primeira cópia foi concluída com sucesso em 20/10/2026. Ainda é necessário configurar uma cópia fora da VPS e testar uma restauração antes de depender do backup em produção.
 
