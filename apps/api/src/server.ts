@@ -202,13 +202,14 @@ const server = createServer(async (request, response) => {
     if (request.method === 'GET' && path === '/chat/actions') {
       if (!actor.id || actor.role !== 'admin') { send(response, 403, { error: 'forbidden' }); return; }
       const clientId = url.searchParams.get('client_id'), accountId = url.searchParams.get('account_id');
-      if (!clientId || !uuidPattern.test(clientId) || !accountId || !uuidPattern.test(accountId)) { send(response, 422, { error: 'invalid_chat_context' }); return; }
+      if ((clientId && !uuidPattern.test(clientId)) || (accountId && !uuidPattern.test(accountId))) { send(response, 422, { error: 'invalid_chat_context' }); return; }
       const result = await pool.query(
         `SELECT a.id, a.kind, a.campaign_id, a.reason, a.status, a.created_at, a.decided_at, a.completed_at,
-                c.label AS account_label, c.platform
-         FROM chat_actions a JOIN client_ad_accounts c ON c.id = a.account_id
-         WHERE a.client_id = $1 AND a.account_id = $2 ORDER BY a.created_at DESC LIMIT 30`,
-        [clientId, accountId]
+                c.label AS account_label, c.platform, cl.name AS client_name
+         FROM chat_actions a JOIN client_ad_accounts c ON c.id = a.account_id JOIN clients cl ON cl.id = a.client_id
+         WHERE ($1::uuid IS NULL OR a.client_id = $1) AND ($2::uuid IS NULL OR a.account_id = $2)
+         ORDER BY a.created_at DESC LIMIT 30`,
+        [clientId || null, accountId || null]
       );
       send(response, 200, { actions: result.rows }); return;
     }
@@ -246,22 +247,26 @@ const server = createServer(async (request, response) => {
       const body = request.method === 'POST' ? await readJson(request) : null;
       const clientId = request.method === 'POST' ? body?.client_id : url.searchParams.get('client_id');
       const accountId = request.method === 'POST' ? body?.account_id : url.searchParams.get('account_id');
-      if (typeof clientId !== 'string' || !uuidPattern.test(clientId) ||
+      if ((clientId != null && (typeof clientId !== 'string' || !uuidPattern.test(clientId))) ||
           (accountId != null && (typeof accountId !== 'string' || !uuidPattern.test(accountId)))) {
         send(response, 422, { error: 'invalid_chat_context' }); return;
       }
-      if (!await canAccessClient(actor, clientId)) { send(response, 403, { error: 'forbidden' }); return; }
-      const client = await pool.query('SELECT id FROM clients WHERE id = $1', [clientId]);
-      if (!client.rows[0]) { send(response, 404, { error: 'client_not_found' }); return; }
-      let account: AdAccount | null = null;
-      if (accountId) {
-        const result = await pool.query('SELECT platform, account_id, label FROM client_ad_accounts WHERE id = $1 AND client_id = $2', [accountId, clientId]);
-        if (!result.rows[0]) { send(response, 404, { error: 'account_not_found' }); return; }
-        account = result.rows[0] as AdAccount;
-      }
+      if (accountId && !clientId) { send(response, 422, { error: 'invalid_chat_context' }); return; }
+      if (clientId && !await canAccessClient(actor, clientId)) { send(response, 403, { error: 'forbidden' }); return; }
+      const accountsResult = await pool.query(
+        `SELECT a.id, a.client_id, cl.name AS client_name, a.platform, a.account_id, a.label
+         FROM client_ad_accounts a JOIN clients cl ON cl.id = a.client_id
+         WHERE cl.status = 'active' AND ($1::uuid IS NULL OR a.client_id = $1)
+           AND ($2::uuid IS NULL OR a.id = $2)
+           AND ($3::boolean OR EXISTS (SELECT 1 FROM user_client_access uca WHERE uca.user_id = $4 AND uca.client_id = cl.id))
+         ORDER BY cl.name, a.platform, a.label LIMIT 500`,
+        [clientId || null, accountId || null, actor.role === 'admin', actor.id]
+      );
+      const accounts = accountsResult.rows as AdAccount[];
+      if (accountId && !accounts.length) { send(response, 404, { error: 'account_not_found' }); return; }
       if (request.method === 'GET') {
         const result = await pool.query(
-          'SELECT id, role, content, created_at FROM chat_messages WHERE user_id = $1 AND client_id = $2 AND account_id IS NOT DISTINCT FROM $3 ORDER BY sequence DESC LIMIT 100',
+          'SELECT id, role, content, created_at FROM chat_messages WHERE user_id = $1 AND client_id IS NOT DISTINCT FROM $2 AND account_id IS NOT DISTINCT FROM $3 ORDER BY sequence DESC LIMIT 100',
           [actor.id, clientId, accountId || null]
         );
         send(response, 200, { messages: result.rows.reverse() }); return;
@@ -275,20 +280,20 @@ const server = createServer(async (request, response) => {
       if (chatAttempts.size > 10_000) for (const [key, value] of chatAttempts) if (value.until <= now) chatAttempts.delete(key);
       chatAttempts.set(actor.id, { count: attempt && attempt.until > now ? attempt.count + 1 : 1, until: now + 60_000 });
       const history = await pool.query(
-        'SELECT role, content FROM chat_messages WHERE user_id = $1 AND client_id = $2 AND account_id IS NOT DISTINCT FROM $3 ORDER BY sequence DESC LIMIT 20',
+        'SELECT role, content FROM chat_messages WHERE user_id = $1 AND client_id IS NOT DISTINCT FROM $2 AND account_id IS NOT DISTINCT FROM $3 ORDER BY sequence DESC LIMIT 20',
         [actor.id, clientId, accountId || null]
       );
       let answer: string;
       try {
-        const propose = actor.role === 'admin' && accountId && account ? async (campaignId: string, reason: string) => {
+        const propose = actor.role === 'admin' ? async (account: AdAccount, campaignId: string, reason: string) => {
           const id = randomUUID();
           await pool.query(
             "INSERT INTO chat_actions (id, proposed_by, client_id, account_id, kind, campaign_id, reason) VALUES ($1,$2,$3,$4,'pause_campaign',$5,$6)",
-            [id, actor.id, clientId, accountId, campaignId, reason]
+            [id, actor.id, account.client_id, account.id, campaignId, reason]
           );
           return id;
         } : undefined;
-        answer = await answerChat(history.rows.reverse(), message.trim(), account, propose);
+        answer = await answerChat(history.rows.reverse(), message.trim(), accounts, propose);
       }
       catch (error) {
         console.error('Chat failed', error instanceof Error ? error.message : 'unknown');

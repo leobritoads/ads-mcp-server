@@ -1,5 +1,5 @@
 const $ = (selector) => document.querySelector(selector);
-const state = { user: null, clients: [], users: [], accounts: [], access: [], view: 'overview', selected: null, search: '', filter: 'all', chatClientId: '', chatAccountId: '', chatAccounts: [], chatMessages: [], chatActions: [], chatEnabled: false };
+const state = { user: null, clients: [], users: [], accounts: [], access: [], view: 'overview', selected: null, search: '', filter: 'all', chatMessages: [], chatActions: [], chatEnabled: false };
 const content = $('#content');
 
 function esc(value) {
@@ -89,34 +89,23 @@ function team() {
     <div class="detail-grid"><section class="panel"><div class="panel-header"><div><h2>Pessoas cadastradas</h2><p>${state.users.length} ${state.users.length === 1 ? 'usuário' : 'usuários'} no workspace</p></div></div><div class="table-wrap"><table><thead><tr><th>USUÁRIO</th><th>PAPEL</th><th>DESDE</th></tr></thead><tbody>${rows}</tbody></table></div></section><section class="panel"><div class="panel-header"><div><h2>Adicionar pessoa</h2><p>Convide um membro criando seu acesso inicial.</p></div></div><div class="panel-body"><form id="user-form"><label class="field">Nome completo<input name="name" required minlength="2" maxlength="160" placeholder="Nome do colaborador"></label><label class="field">E-mail<input name="email" type="email" required placeholder="pessoa@empresa.com"></label><label class="field">Papel<select name="role"><option value="member">Membro</option><option value="admin">Administrador</option></select></label><label class="field">Senha inicial<input name="password" type="password" required minlength="12" autocomplete="new-password" placeholder="Mínimo de 12 caracteres"></label><div class="form-actions"><button class="button primary" type="submit">Criar usuário</button></div></form><div class="divider"></div><div class="note-box">Compartilhe a senha inicial com a pessoa por um canal seguro. O envio de convites por e-mail ainda não está disponível.</div></div></section></div>`;
 }
 function chat() {
-  const clients = state.clients.filter(client => client.status === 'active');
-  const clientOptions = clients.map(client => `<option value="${esc(client.id)}" ${state.chatClientId === client.id ? 'selected' : ''}>${esc(client.name)}</option>`).join('');
-  const accountOptions = state.chatAccounts.map(account => `<option value="${esc(account.id)}" ${state.chatAccountId === account.id ? 'selected' : ''}>${esc(account.platform === 'google_ads' ? 'Google Ads' : 'Meta Ads')} · ${esc(account.label)}</option>`).join('');
-  const messages = state.chatMessages.length ? state.chatMessages.map(item => `<div class="chat-message ${item.role === 'user' ? 'from-user' : 'from-assistant'}"><span class="chat-author">${item.role === 'user' ? 'Você' : 'Assistente'}</span><div>${esc(item.content)}</div></div>`).join('') : '<div class="chat-empty">Escolha uma conta e pergunte sobre campanhas, desempenho ou próximos passos.</div>';
-  const actionCards = state.user.role === 'admin' && state.chatAccountId ? state.chatActions.map(item => `<div class="chat-action"><div><strong>Pausar campanha ${esc(item.campaign_id)}</strong><span class="badge ${item.status === 'succeeded' ? '' : 'blue'}">${esc(({ pending: 'Aguardando aprovação', executing: 'Executando', succeeded: 'Concluída', rejected: 'Rejeitada', uncertain: 'Verificar na plataforma' })[item.status] || item.status)}</span></div><p>${esc(item.platform === 'google_ads' ? 'Google Ads' : 'Meta Ads')} · ${esc(item.account_label)} · ${esc(item.reason)}</p>${item.status === 'pending' ? `<div class="chat-action-buttons"><button class="button small primary" data-action="approve-chat-action" data-id="${esc(item.id)}">Confirmar pausa</button><button class="button small" data-action="reject-chat-action" data-id="${esc(item.id)}">Rejeitar</button></div>` : ''}</div>`).join('') : '';
-  return `${pageTitle('ASSISTENTE IA', 'Converse com seus dados', 'Pergunte sobre uma conta de anúncios e consulte métricas pelo chat.')}
-    <section class="panel chat-panel"><div class="chat-context"><label class="field">Cliente<select id="chat-client" ${clients.length ? '' : 'disabled'}>${clientOptions || '<option value="">Cadastre um cliente primeiro</option>'}</select></label><label class="field">Conta de anúncios<select id="chat-account" ${clients.length ? '' : 'disabled'}><option value="">Sem conta · estratégia geral</option>${accountOptions}</select></label></div>
-    <div class="chat-notice">As consultas são somente leitura. Administradores podem pedir a pausa de uma campanha; ela só é executada após confirmação explícita abaixo. Mensagens e dados consultados são enviados à OpenAI.</div>
+  const messages = state.chatMessages.length ? state.chatMessages.map(item => `<div class="chat-message ${item.role === 'user' ? 'from-user' : 'from-assistant'}"><span class="chat-author">${item.role === 'user' ? 'Você' : 'Agente'}</span><div>${esc(item.content)}</div></div>`).join('') : '<div class="chat-empty">Pergunte sobre qualquer cliente ou compare contas. O agente escolherá as contas relevantes e consultará os dados.</div>';
+  const actionCards = state.user.role === 'admin' ? state.chatActions.map(item => `<div class="chat-action"><div><strong>Pausar campanha ${esc(item.campaign_id)}</strong><span class="badge ${item.status === 'succeeded' ? '' : 'blue'}">${esc(({ pending: 'Aguardando aprovação', executing: 'Executando', succeeded: 'Concluída', rejected: 'Rejeitada', uncertain: 'Verificar na plataforma' })[item.status] || item.status)}</span></div><p>${esc(item.client_name)} · ${esc(item.platform === 'google_ads' ? 'Google Ads' : 'Meta Ads')} · ${esc(item.account_label)} · ${esc(item.reason)}</p>${item.status === 'pending' ? `<div class="chat-action-buttons"><button class="button small primary" data-action="approve-chat-action" data-id="${esc(item.id)}">Confirmar pausa</button><button class="button small" data-action="reject-chat-action" data-id="${esc(item.id)}">Rejeitar</button></div>` : ''}</div>`).join('') : '';
+  return `${pageTitle('AGENTE IA', 'Converse com todas as contas', 'Peça análises por cliente, compare contas e proponha ações em uma conversa só.')}
+    <section class="panel chat-panel"><div class="chat-notice">O agente consulta apenas contas às quais você tem acesso e informa a origem dos dados. Pausas de campanha exigem confirmação explícita de um administrador. Mensagens e dados consultados são enviados à OpenAI.</div>
     ${actionCards ? `<div class="chat-actions"><h2>Comandos propostos</h2>${actionCards}</div>` : ''}
     <div id="chat-log" class="chat-log" aria-live="polite">${messages}</div>
-    <form id="chat-form" class="chat-compose"><textarea name="message" maxlength="4000" rows="3" placeholder="Ex.: Quais campanhas tiveram mais cliques nos últimos 7 dias?" aria-label="Mensagem" required ${!state.chatEnabled || !clients.length ? 'disabled' : ''}></textarea><button class="button primary" type="submit" ${!state.chatEnabled || !clients.length ? 'disabled' : ''}>Enviar ↗</button></form>
+    <form id="chat-form" class="chat-compose"><textarea name="message" maxlength="4000" rows="3" placeholder="Ex.: Compare o desempenho dos clientes nos últimos 7 dias e indique onde investigar primeiro." aria-label="Mensagem" required ${!state.chatEnabled ? 'disabled' : ''}></textarea><button class="button primary" type="submit" ${!state.chatEnabled ? 'disabled' : ''}>Enviar ↗</button></form>
     ${state.chatEnabled ? '' : '<p class="chat-setup">O chat aguarda a configuração de OPENAI_API_KEY no Coolify.</p>'}</section>`;
 }
 async function loadChatMessages() {
-  if (!state.chatClientId) { state.chatMessages = []; state.chatActions = []; render(); return; }
-  const params = new URLSearchParams({ client_id: state.chatClientId });
-  if (state.chatAccountId) params.set('account_id', state.chatAccountId);
-  state.chatMessages = (await api(`/chat/messages?${params}`)).messages;
-  state.chatActions = state.user.role === 'admin' && state.chatAccountId ? (await api(`/chat/actions?${params}`)).actions : [];
+  state.chatMessages = (await api('/chat/messages')).messages;
+  state.chatActions = state.user.role === 'admin' ? (await api('/chat/actions')).actions : [];
   render();
   $('#chat-log')?.scrollTo(0, $('#chat-log').scrollHeight);
 }
 async function loadChatContext() {
   state.chatEnabled = (await api('/chat/config')).enabled;
-  const active = state.clients.filter(client => client.status === 'active');
-  if (!active.some(client => client.id === state.chatClientId)) state.chatClientId = active[0]?.id || '';
-  state.chatAccounts = state.chatClientId ? (await api(`/clients/${state.chatClientId}/accounts`)).accounts : [];
-  if (!state.chatAccounts.some(account => account.id === state.chatAccountId)) state.chatAccountId = '';
   await loadChatMessages();
 }
 function newClient() {
@@ -125,7 +114,7 @@ function newClient() {
 }
 function render() {
   if (!state.user) return;
-  const labels = { overview: 'Visão geral', clients: 'Clientes', detail: 'Cliente', team: 'Equipe', new: 'Novo cliente', chat: 'Assistente IA' };
+  const labels = { overview: 'Visão geral', clients: 'Clientes', detail: 'Cliente', team: 'Equipe', new: 'Novo cliente', chat: 'Agente IA' };
   $('#breadcrumb-current').textContent = labels[state.view];
   for (const view of ['overview', 'clients', 'chat', 'team']) $(`#nav-${view}`).classList.toggle('active', state.view === view || (view === 'clients' && ['detail', 'new'].includes(state.view)));
   content.innerHTML = ({ overview, clients: clientList, detail, team, new: newClient, chat })[state.view]();
@@ -150,12 +139,6 @@ $('#logout-button').addEventListener('click', async () => {
   showLogin();
 });
 for (const view of ['overview', 'clients', 'chat', 'team']) $(`#nav-${view}`).addEventListener('click', () => navigate(view).catch(error => toast(error.message, true)));
-content.addEventListener('change', async event => {
-  try {
-    if (event.target.id === 'chat-client') { state.chatClientId = event.target.value; state.chatAccountId = ''; await loadChatContext(); }
-    if (event.target.id === 'chat-account') { state.chatAccountId = event.target.value; await loadChatMessages(); }
-  } catch (error) { toast(error.message, true); }
-});
 content.addEventListener('input', event => {
   if (event.target.id === 'client-search') {
     const position = event.target.selectionStart; state.search = event.target.value; render();
@@ -196,8 +179,7 @@ content.addEventListener('submit', async event => {
   const values = Object.fromEntries(new FormData(form));
   try {
     if (form.id === 'chat-form') {
-      const clientId = state.chatClientId, accountId = state.chatAccountId;
-      await api('/chat/messages', { method: 'POST', body: JSON.stringify({ client_id: clientId, account_id: accountId || null, message: values.message }) });
+      await api('/chat/messages', { method: 'POST', body: JSON.stringify({ message: values.message }) });
       await loadChatMessages(); return;
     }
     if (form.id === 'client-form') {

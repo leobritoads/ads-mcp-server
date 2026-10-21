@@ -19,6 +19,22 @@ export async function queryGoogle(accountId: string, query: string) {
   return googleCustomer(accountId).query(query);
 }
 
+export async function googleCampaignPerformance(accountId: string, period: string) {
+  const [rows, customer] = await Promise.all([
+    queryGoogle(accountId, `SELECT campaign.id, campaign.name, campaign.status, metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions, metrics.conversions_value FROM campaign WHERE segments.date DURING ${period} LIMIT 100`),
+    queryGoogle(accountId, 'SELECT customer.currency_code FROM customer LIMIT 1')
+  ]);
+  return {
+    currency_code: customer[0]?.customer?.currency_code || null,
+    rows: rows.map((row: any) => ({
+      campaign_id: String(row.campaign?.id || ''), campaign_name: row.campaign?.name || '', campaign_status: row.campaign?.status || '',
+      impressions: Number(row.metrics?.impressions || 0), clicks: Number(row.metrics?.clicks || 0),
+      spend: Number(row.metrics?.cost_micros || 0) / 1_000_000,
+      conversions: Number(row.metrics?.conversions || 0), conversion_value: Number(row.metrics?.conversions_value || 0)
+    }))
+  };
+}
+
 export async function listMetaCampaigns(accountId: string, datePreset: string) {
   const token = process.env.META_ACCESS_TOKEN;
   if (!token) throw new Error('Meta Ads não configurado no servidor');
@@ -27,5 +43,12 @@ export async function listMetaCampaigns(accountId: string, datePreset: string) {
   const account = new sdk.AdAccount(accountId);
   const fields = ['campaign_id', 'campaign_name', 'spend', 'impressions', 'clicks', 'cpc', 'cpm', 'ctr', 'actions', 'action_values', 'cost_per_action_type'];
   const insights = await account.getInsights(fields, { level: 'campaign', limit: 100, date_preset: datePreset });
-  return Array.from(insights);
+  const details = await account.read([sdk.AdAccount.Fields.currency]);
+  return { currency_code: details.currency || null, rows: Array.from(insights).map((row: any) => ({
+    campaign_id: row.campaign_id, campaign_name: row.campaign_name, spend: Number(row.spend || 0),
+    impressions: Number(row.impressions || 0), clicks: Number(row.clicks || 0),
+    cpc: row.cpc == null ? null : Number(row.cpc), cpm: row.cpm == null ? null : Number(row.cpm),
+    ctr: row.ctr == null ? null : Number(row.ctr), actions: row.actions || [], action_values: row.action_values || [],
+    cost_per_action_type: row.cost_per_action_type || []
+  })) };
 }
