@@ -5,8 +5,12 @@
   "main": "build/index.js",
   "scripts": {
     "build": "tsc",
+    "build:app": "npm --prefix apps/api run build",
+    "migrate:app": "npm --prefix apps/api run migrate",
+    "test:app": "npm --prefix apps/api run test",
     "start": "node build/index.js",
-    "dev": "ts-node src/index.ts"
+    "dev": "ts-node src/index.ts",
+    "start:app": "npm --prefix apps/api run start"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.0.0",

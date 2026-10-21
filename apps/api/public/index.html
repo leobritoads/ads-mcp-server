@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101b2b">
+  <title>Atlas · Gestão de tráfego</title>
+  <meta name="description" content="Painel interno de clientes e contas de anúncios">
+  <link rel="stylesheet" href="/styles.css">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <div id="login-view" class="login-view" hidden>
+    <div class="login-art" aria-hidden="true">
+      <div class="brand-mark large">A<span>·</span></div>
+      <div class="login-art-copy">
+        <p class="eyebrow light">LDA SOLUTIONS · OPERAÇÃO</p>
+        <h1>Clareza para cada decisão de mídia.</h1>
+        <p>Clientes, contas e equipe em um espaço organizado para a sua operação de tráfego.</p>
+      </div>
+      <div class="art-grid"></div>
+      <div class="art-orbit orbit-one"></div><div class="art-orbit orbit-two"></div>
+    </div>
+    <main class="login-panel">
+      <div class="login-mobile-brand"><span class="brand-mark">A<span>·</span></span><span>Atlas</span></div>
+      <div class="login-form-wrap">
+        <div class="step-label"><span class="step-dot"></span> ACESSO À PLATAFORMA</div>
+        <h2>Bem-vindo de volta</h2>
+        <p class="muted">Entre com sua conta para continuar a gestão dos clientes.</p>
+        <form id="login-form" class="form-stack">
+          <label>E-mail<input id="login-email" name="email" type="email" autocomplete="username" required placeholder="voce@empresa.com"></label>
+          <label>Senha<input id="login-password" name="password" type="password" autocomplete="current-password" required placeholder="Sua senha"></label>
+          <p id="login-error" class="form-error" role="alert" hidden></p>
+          <button class="button primary wide" type="submit">Entrar no painel <span aria-hidden="true">↗</span></button>
+        </form>
+        <p class="login-help">Acesso reservado à equipe autorizada.</p>
+      </div>
+      <div class="login-footer">© 2026 LDA Solutions <span>Ambiente interno</span></div>
+    </main>
+  </div>
+
+  <div id="app-view" class="app-view" hidden>
+    <aside class="sidebar">
+      <div class="sidebar-brand"><span class="brand-mark">A<span>·</span></span><div><strong>Atlas</strong><small>GESTÃO DE TRÁFEGO</small></div></div>
+      <div class="workspace-switch"><span class="workspace-icon">L</span><div><strong>LDA Solutions</strong><small>Workspace da agência</small></div><span class="chevron">⌄</span></div>
+      <div class="nav-caption">WORKSPACE</div>
+      <nav aria-label="Navegação principal">
+        <button id="nav-overview" class="nav-item active" type="button"><span class="nav-symbol">▦</span> Visão geral</button>
+        <button id="nav-clients" class="nav-item" type="button"><span class="nav-symbol">▤</span> Clientes <span id="nav-client-count" class="nav-count">0</span></button>
+        <button id="nav-chat" class="nav-item" type="button"><span class="nav-symbol">✦</span> Agente IA</button>
+        <button id="nav-team" class="nav-item" type="button"><span class="nav-symbol">◎</span> Equipe</button>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="sidebar-note"><span class="note-icon">✦</span><strong>Seu centro de operação</strong><p>Uma base organizada para evoluir seus resultados.</p></div>
+        <div class="sidebar-profile"><span id="sidebar-avatar" class="avatar">L</span><div><strong id="sidebar-name">Usuário</strong><small id="sidebar-role">Equipe</small></div><button id="logout-button" type="button" title="Sair" aria-label="Sair">↪</button></div>
+      </div>
+    </aside>
+
+    <div class="main-column">
+      <header class="topbar"><div class="breadcrumb"><span>Workspace</span><span class="slash">/</span><strong id="breadcrumb-current">Visão geral</strong></div><div class="topbar-actions"><span class="status-pill"><span></span> Operação ativa</span><span id="top-avatar" class="avatar small">L</span></div></header>
+      <main id="content" class="content" tabindex="-1"></main>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>

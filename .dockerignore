@@ -1,0 +1,8 @@
+node_modules
+build
+apps/api/build
+.git
+.env
+outputs
+.artifact-work
+.docx-july-report

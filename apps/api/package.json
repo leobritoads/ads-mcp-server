@@ -1,0 +1,22 @@
+{
+  "name": "traffic-manager-api",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "node build/server.js",
+    "migrate": "node build/migrate.js",
+    "create-admin": "node build/create-admin.js",
+    "test": "npm run build && node --test test/*.mjs"
+  },
+  "dependencies": {
+    "facebook-nodejs-business-sdk": "^24.0.1",
+    "google-ads-api": "^24.1.0",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "@types/pg": "^8.23.1",
+    "typescript": "^5.0.0"
+  }
+}
